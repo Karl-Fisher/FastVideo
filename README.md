@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/fastvideo.svg" width="82" alt="">
   <h1>FastVideo</h1>
-  <p>Record a window, capture your desktop, or save the last ten minutes.</p>
+  <p>A screen recorder designed for low memory use and low system load.<br>Capture a window, record your desktop, or save the last ten minutes.</p>
   <p><strong>Linux x86_64</strong> · X11 &amp; Wayland · Rust &amp; GTK 4</p>
   <p><a href="https://github.com/Karl-Fisher/FastVideo/releases/tag/v1.0.0"><strong>Download v1.0.0</strong></a> &nbsp; · &nbsp; <a href="#quick-start">Install</a> &nbsp; · &nbsp; <a href="README.ru.md">Русский</a> &nbsp; · &nbsp; <a href="windows/README.md">Windows beta</a></p>
   <img src="docs/fastvideo-en.png" alt="FastVideo showing a live preview, audio sources and instant replay" width="900">
@@ -16,6 +16,10 @@ tar -xzf FastVideo-1.0.0-Linux-x86_64.tar.gz && ./FastVideo-1.0.0-Linux-x86_64/i
 ```
 
 The archive includes all three native packages. The [installer](packaging/install-linux.sh) picks the one for your distribution, verifies its checksum and asks for sudo to run the package manager. No compiler or GitHub command-line tools are needed. While this repository is private, sign in to GitHub in your browser to download the archive.
+
+## Keeping resource use low
+
+**Low-power preview** refreshes less often without changing the recorded frame rate. Hardware encoding can reduce CPU load when supported. Instant replay uses no replay buffer while disabled. For long replays, choose disk storage or keep up to 64 MiB of recent footage in RAM and move older fragments to disk.
 
 ## What you can record
 

@@ -3,7 +3,7 @@ arch: amd64
 version: "${VERSION}"
 release: "1"
 maintainer: FastVideo contributors
-description: Screen recorder for X11 and Wayland with instant replay and multitrack audio.
+description: Screen recorder for X11 and Wayland designed for low memory use and low system load, with instant replay and multitrack audio.
 license: LicenseRef-Proprietary
 section: video
 priority: optional
