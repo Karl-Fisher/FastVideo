@@ -1,28 +1,42 @@
 pub const CODECS: [&str; 4] = ["H.264 / AVC", "H.265 / HEVC", "VP9", "AV1"];
+#[cfg(unix)]
 pub const SHORT: [&str; 4] = ["H.264", "HEVC", "VP9", "AV1"];
-use crate::system::{self, Settings};
-use anyhow::{Context, Result, ensure};
-use std::{
-    env, fs,
-    process::{Command, Stdio},
-};
+#[cfg(unix)]
+use crate::system;
+use crate::system::Settings;
+#[cfg(unix)]
+use anyhow::{Context, Result};
+use std::process::{Command, Stdio};
+#[cfg(unix)]
+use std::{env, fs};
 
 #[derive(Debug, Clone)]
 pub enum Encoder {
+    #[cfg(unix)]
     Vaapi(String),
     Nvidia,
+    #[cfg(windows)]
+    Intel,
+    #[cfg(windows)]
+    Amd,
     Cpu,
 }
 
 impl Encoder {
     pub fn name(&self, codec: u32) -> &'static str {
         match self {
+            #[cfg(unix)]
             Self::Vaapi(_) => "VA-API",
             Self::Nvidia => "NVENC",
+            #[cfg(windows)]
+            Self::Intel => "Quick Sync",
+            #[cfg(windows)]
+            Self::Amd => "AMF",
             Self::Cpu => ["x264", "x265", "libvpx", "SVT-AV1"][codec as usize],
         }
     }
 
+    #[cfg(unix)]
     fn device(&self, c: &mut Command) {
         if let Self::Vaapi(path) = self {
             c.args(["-vaapi_device", path]);
@@ -79,6 +93,7 @@ impl Encoder {
                     ]),
                 };
             }
+            #[cfg(unix)]
             Self::Vaapi(_) => {
                 let encoder =
                     ["h264_vaapi", "hevc_vaapi", "vp9_vaapi", "av1_vaapi"][codec as usize];
@@ -87,6 +102,21 @@ impl Encoder {
                     &format!("{pad},format=nv12,hwupload"),
                     "-c:v",
                     encoder,
+                ]);
+            }
+            #[cfg(windows)]
+            Self::Intel | Self::Amd => {
+                let suffix = if matches!(self, Self::Intel) {
+                    "qsv"
+                } else {
+                    "amf"
+                };
+                let name = ["h264", "hevc", "vp9", "av1"][codec as usize];
+                c.args([
+                    "-vf",
+                    &format!("{pad},format=nv12"),
+                    "-c:v",
+                    &format!("{name}_{suffix}"),
                 ]);
             }
             Self::Nvidia => {
@@ -117,11 +147,17 @@ impl Encoder {
             "-fps_mode",
             "cfr",
         ]);
+        // Preserve in-band VPS/SPS/PPS. VA-API can override FFmpeg's initial
+        // headers at every IDR. hvc1 strips the overrides and breaks decoding.
+        if codec == 1 {
+            c.args(["-tag:v", "hev1"]);
+        }
         if codec != 3 || !matches!(self, Self::Cpu) {
             c.args(["-maxrate", &max, "-bufsize", &max]);
         }
     }
 
+    #[cfg(unix)]
     pub fn best(settings: &Settings, size: (u16, u16)) -> Self {
         if settings.software {
             return Self::Cpu;
@@ -166,7 +202,16 @@ impl Encoder {
 }
 
 pub fn ffmpeg() -> Command {
+    #[cfg(unix)]
     let mut c = Command::new("ffmpeg");
+    #[cfg(windows)]
+    let mut c = Command::new(
+        std::env::current_exe()
+            .ok()
+            .map(|p| p.with_file_name("ffmpeg.exe"))
+            .filter(|p| p.is_file())
+            .unwrap_or_else(|| "ffmpeg.exe".into()),
+    );
     c.args(["-hide_banner", "-loglevel", "error", "-nostats", "-n"])
         .stdin(Stdio::piped())
         .stderr(Stdio::piped());
@@ -174,6 +219,12 @@ pub fn ffmpeg() -> Command {
     c
 }
 
+#[cfg(windows)]
+pub fn stop_with_parent(c: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    c.creation_flags(0x08000000);
+}
+#[cfg(unix)]
 pub fn stop_with_parent(c: &mut Command) {
     // Ensure an unexpected app exit cannot leave a recorder running.
     use std::os::unix::process::CommandExt;
@@ -191,35 +242,38 @@ pub fn stop_with_parent(c: &mut Command) {
     }
 }
 
+#[cfg(unix)]
 pub fn input(
     settings: &Settings,
     window: Option<u32>,
     sources: &[String],
 ) -> Result<(Command, Encoder)> {
     let size = system::size(window)?;
-    let display = env::var("DISPLAY").context("X11 / DISPLAY")?;
-    ensure!(
-        env::var("XDG_SESSION_TYPE").as_deref() != Ok("wayland"),
-        "Wayland · X11 required"
-    );
     let encoder = Encoder::best(settings, size);
     let fps = if settings.smooth { 60 } else { 30 };
     let mut c = ffmpeg();
     encoder.device(&mut c);
-    c.args([
-        "-probesize",
-        "32",
-        "-f",
-        "x11grab",
-        "-framerate",
-        &fps.to_string(),
-    ]);
-    if let Some(id) = window {
-        c.args(["-window_id", &id.to_string()]);
+    if system::wayland() {
+        c.args(["-nostdin", "-f", "yuv4mpegpipe", "-i", "pipe:0"]);
     } else {
-        c.args(["-video_size", &format!("{}x{}", size.0, size.1)]);
+        let display = env::var("DISPLAY").context("X11 / DISPLAY")?;
+        c.args([
+            "-draw_mouse",
+            if settings.hide_pointer { "0" } else { "1" },
+            "-probesize",
+            "32",
+            "-f",
+            "x11grab",
+            "-framerate",
+            &fps.to_string(),
+        ]);
+        if let Some(id) = window {
+            c.args(["-window_id", &id.to_string()]);
+        } else {
+            c.args(["-video_size", &format!("{}x{}", size.0, size.1)]);
+        }
+        c.args(["-i", &display]);
     }
-    c.args(["-i", &display]);
     let mut devices = vec![];
     if let Some(device) = &settings.system {
         devices.push(system::resolve(device, true)?);
@@ -236,17 +290,17 @@ pub fn input(
             "FastVideo",
             "-fragment_size",
             "3840",
-            "-isync",
-            "0",
-            "-i",
-            id,
         ]);
+        if !system::wayland() {
+            c.args(["-isync", "0"]);
+        }
+        c.args(["-i", id]);
+    }
+    if system::wayland() {
+        c.arg("-shortest");
     }
     audio(&mut c, settings);
     encoder.video(&mut c, fps, settings.bitrate, settings.video_codec);
-    if settings.video_codec == 1 {
-        c.args(["-tag:v", "hvc1"]);
-    }
     Ok((c, encoder))
 }
 

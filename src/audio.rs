@@ -2,6 +2,7 @@ use crate::system::Settings;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+#[cfg(unix)]
 pub const RATES: [u32; 6] = [96, 128, 160, 192, 256, 320];
 
 #[derive(Default, Serialize, Deserialize, Clone)]
@@ -136,6 +137,7 @@ pub struct Track {
 }
 
 impl Track {
+    #[cfg(unix)]
     pub fn includes_system(&self, s: &Settings) -> bool {
         // The system monitor is always the first input when enabled.
         s.system.is_some() && self.inputs.contains(&0)
@@ -211,10 +213,21 @@ pub fn apply(c: &mut std::process::Command, s: &Settings) {
         return;
     }
     let mut filters = Vec::new();
+    #[cfg(windows)]
+    let packed = s.system.is_some() && s.mic.is_some();
+    #[cfg(not(windows))]
+    let packed = false;
+    if packed {
+        filters.push("[1:a]asplit=2[sys][voice];[sys]pan=stereo|c0=c0|c1=c1[packed0];[voice]pan=stereo|c0=c2|c1=c3[packed1]".to_string());
+    }
     for (i, src) in sources(s, false).iter().enumerate() {
+        let tag = if packed {
+            format!("[packed{i}]")
+        } else {
+            format!("[{}:a]", i + 1)
+        };
         let mut chain = format!(
-            "[{}:a]aresample=async=1000:first_pts=0,aformat=sample_rates=48000:channel_layouts=stereo",
-            i + 1
+            "{tag}aresample=async=1000:first_pts=0,aformat=sample_rates=48000:channel_layouts=stereo"
         );
         let outputs: Vec<_> = tracks
             .iter()
@@ -223,7 +236,7 @@ pub fn apply(c: &mut std::process::Command, s: &Settings) {
             .map(|(t, _)| format!("[in{i}to{t}]"))
             .collect();
         if outputs.is_empty() {
-            filters.push(format!("[{}:a]anullsink", i + 1));
+            filters.push(format!("{tag}anullsink"));
             continue;
         }
         if src.id == "mic" {

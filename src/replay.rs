@@ -13,9 +13,8 @@ use std::{
     thread::{self, JoinHandle},
 };
 
-pub const LENGTH: u64 = 300;
 const TICKS: u64 = 90_000;
-const LIMIT: usize = 512 * 1024 * 1024;
+
 struct Fragment {
     init: Arc<Vec<u8>>,
     data: Vec<u8>,
@@ -26,15 +25,26 @@ type Block = Arc<Fragment>;
 struct Ring {
     entries: VecDeque<(u64, Block)>,
     bytes: usize,
-    extra: usize,
+    seconds: u64,
+    budget: usize,
 }
 
 impl Ring {
+    fn new(settings: &Settings) -> Self {
+        let seconds = u64::from(settings.minutes()) * 60;
+        // Allow 25% VBV headroom, six AAC tracks and container overhead.
+        let budget = seconds * (u64::from(settings.bitrate.clamp(2, 24)) * 160_000 + 275_000);
+        Self {
+            seconds,
+            budget: budget as usize,
+            ..Default::default()
+        }
+    }
     fn push(&mut self, start: u64, end: u64, block: Block) -> u64 {
         self.bytes += block.data.len();
         self.entries.push_back((start, block));
         while self.entries.len() > 1
-            && (self.bytes > LIMIT + self.extra || self.entries[1].0 + LENGTH * TICKS <= end)
+            && (self.bytes > self.budget || self.entries[1].0 + self.seconds * TICKS <= end)
         {
             self.bytes -= self.entries.pop_front().unwrap().1.data.len();
         }
@@ -213,10 +223,10 @@ impl Writer {
             "-c",
             "copy",
             "-movflags",
-            "+frag_keyframe+empty_moov+default_base_moof",
+            "+faststart",
         ]);
         encoder::metadata(&mut c, names);
-        c.arg(&path);
+        c.args(["-f", "mp4"]).arg(path.with_extension("mp4.part"));
         Ok(Self {
             started: false,
             process: Process::spawn(&mut c)?,
@@ -233,6 +243,7 @@ impl Writer {
     }
     fn finish(self) -> Result<PathBuf> {
         self.process.finish()?;
+        fs::rename(self.path.with_extension("mp4.part"), &self.path)?;
         Ok(self.path)
     }
 }
@@ -258,6 +269,8 @@ pub enum Action {
 
 #[derive(Debug)]
 pub enum Event {
+    #[cfg(unix)]
+    Preview(Vec<u8>),
     Ready(&'static str),
     Seconds(u64),
     Recording(Result<PathBuf>),
@@ -272,16 +285,20 @@ pub fn stream(
     tx: Sender<Event>,
 ) -> Result<()> {
     let names = encoder::names(&settings);
+    let mut ring = Ring::new(&settings);
     let folder = settings.folder;
-    let mut ring = Ring {
-        extra: settings.bitrate.saturating_sub(8) as usize * 52_000_000,
-        ..Ring::default()
-    };
     let mut recording: Option<Writer> = None;
     let mut save: Option<JoinHandle<()>> = None;
     let result = blocks(input, |start, end, block| {
+        #[cfg(windows)]
+        let seconds = if settings.retain_replay {
+            ring.push(start, end, block.clone())
+        } else {
+            end / TICKS
+        };
+        #[cfg(unix)]
         let seconds = ring.push(start, end, block.clone());
-        let _ = tx.send(Event::Seconds(seconds.min(LENGTH)));
+        let _ = tx.send(Event::Seconds(seconds.min(ring.seconds)));
         let mut end_recording = false;
         for action in requests.try_iter() {
             match action {
@@ -331,8 +348,28 @@ pub fn stream(
 mod tests {
     use super::*;
     #[test]
+    fn selectable_length() {
+        for minutes in 1..=10 {
+            let mut r = Ring::new(&Settings {
+                replay_minutes: minutes,
+                ..Default::default()
+            });
+            for n in 0..700 {
+                r.push(
+                    n * TICKS,
+                    (n + 1) * TICKS,
+                    Arc::new(Fragment {
+                        init: Default::default(),
+                        data: vec![0],
+                    }),
+                );
+            }
+            assert_eq!(r.snapshot().len(), minutes as usize * 60);
+        }
+    }
+    #[test]
     fn rolling_window() {
-        let mut ring = Ring::default();
+        let mut ring = Ring::new(&Settings::default());
         for n in 0..750u64 {
             let length = ring.push(
                 n * TICKS,
@@ -404,7 +441,7 @@ mod integration {
         ]);
         encoder::transport(&mut c);
         let mut child = Process::spawn(&mut c)?;
-        let mut ring = Ring::default();
+        let mut ring = Ring::new(&Settings::default());
         blocks(child.child.stdout.take().unwrap(), |start, end, block| {
             ring.push(start, end, block);
             Ok(())
@@ -565,9 +602,7 @@ mod codecs {
                 ]);
                 encoder::audio(&mut cmd, &s);
                 encoder::Encoder::Cpu.video(&mut cmd, 10, 2, s.video_codec);
-                if i == 1 {
-                    cmd.args(["-tag:v", "hvc1"]);
-                }
+
                 let file = if replay {
                     encoder::transport(&mut cmd);
                     let mut process = Process::spawn(&mut cmd)?;
@@ -592,7 +627,7 @@ mod codecs {
                         "-v",
                         "error",
                         "-show_entries",
-                        "stream=codec_name,duration:stream_tags=handler_name",
+                        "stream=codec_name,codec_tag_string,duration:stream_tags=handler_name",
                         "-of",
                         "json",
                     ])
@@ -603,6 +638,9 @@ mod codecs {
                 eprintln!("{codec} replay={replay} {json}");
                 assert_eq!(streams.len(), 4);
                 assert_eq!(streams[0]["codec_name"], *codec);
+                if i == 1 {
+                    assert_eq!(streams[0]["codec_tag_string"], "hev1");
+                }
                 for (j, label) in ["Voice", "Mix", "Desktop"].iter().enumerate() {
                     assert_eq!(streams[j + 1]["tags"]["handler_name"], *label);
                 }

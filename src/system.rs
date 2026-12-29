@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, bail};
-use serde::{Deserialize, Serialize};
+
 use std::{env, fs, path::PathBuf, process::Command};
 use x11rb::{
     connection::Connection,
@@ -7,40 +7,7 @@ use x11rb::{
     rust_connection::RustConnection,
 };
 
-#[derive(Default, Serialize, Deserialize, Clone)]
-#[serde(default)]
-pub struct Settings {
-    pub english: bool,
-    pub dark: bool,
-    pub tracks: u32,
-    pub mixer: crate::audio::Mixer,
-    pub mic_fx: crate::audio::Mic,
-    pub video_codec: u32,
-    #[serde(skip)]
-    pub apps: Vec<String>,
-    #[serde(default = "default_rate")]
-    pub bitrate: u32,
-    #[serde(default = "record_key")]
-    pub record_key: String,
-    #[serde(default = "save_key")]
-    pub save_key: String,
-    pub system: Option<String>,
-    pub mic: Option<String>,
-    pub smooth: bool,
-    pub software: bool,
-    pub folder: PathBuf,
-}
-
-pub fn default_rate() -> u32 {
-    6
-}
-pub fn record_key() -> String {
-    "Ctrl+Shift+F9".into()
-}
-pub fn save_key() -> String {
-    "Ctrl+Shift+F10".into()
-}
-
+pub use crate::settings::*;
 fn home() -> PathBuf {
     env::var_os("HOME")
         .map(PathBuf::from)
@@ -68,13 +35,17 @@ impl Settings {
             })
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_else(|| Self {
-                dark: true,
-                system: Some("default".into()),
-                bitrate: default_rate(),
-                record_key: record_key(),
-                save_key: save_key(),
-                ..Self::default()
+            .unwrap_or_else(|| {
+                let mut s = Self {
+                    dark: true,
+                    system: Some("default".into()),
+                    bitrate: default_rate(),
+                    record_key: record_key(),
+                    save_key: save_key(),
+                    ..Self::default()
+                };
+                optimize(&mut s);
+                s
             });
         settings.bitrate = settings.bitrate.clamp(2, 24);
         settings.tracks = settings.tracks.min(3);
@@ -152,7 +123,28 @@ fn atom(conn: &RustConnection, name: &str) -> Result<Atom> {
     Ok(conn.intern_atom(false, name.as_bytes())?.reply()?.atom)
 }
 
+pub fn wayland() -> bool {
+    env::var_os("WAYLAND_DISPLAY").is_some() && env::var("GDK_BACKEND").as_deref() != Ok("x11")
+}
+pub fn optimize(s: &mut Settings) {
+    let size = size(None).unwrap_or((1920, 1080));
+    let probe = Settings {
+        bitrate: 8,
+        ..Default::default()
+    };
+    s.optimize(
+        size,
+        !matches!(
+            crate::encoder::Encoder::best(&probe, size),
+            crate::encoder::Encoder::Cpu
+        ),
+    );
+}
 pub fn windows() -> Result<Vec<(u32, String)>> {
+    if wayland() {
+        return Ok(vec![]);
+    }
+
     let (conn, screen) = x11rb::connect(None)?;
     let root = conn.setup().roots[screen].root;
     let title = atom(&conn, "_NET_WM_NAME")?;
@@ -203,6 +195,9 @@ pub fn windows() -> Result<Vec<(u32, String)>> {
 }
 
 pub fn size(id: Option<u32>) -> Result<(u16, u16)> {
+    if wayland() {
+        return Ok((1920, 1080));
+    }
     let (conn, screen) = x11rb::connect(None)?;
     let root = conn.setup().roots[screen].root;
     let g = conn.get_geometry(id.unwrap_or(root))?.reply()?;

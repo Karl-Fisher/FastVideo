@@ -128,7 +128,11 @@ pub struct Layout {
     pub app_list: Row,
     pub app_label: Label,
     pub bitrate: gtk::SpinButton,
-    pub prefs: [Label; 3],
+    pub prefs: [Label; 5],
+    pub minutes: gtk::SpinButton,
+    pub auto: Button,
+    pub hide_pointer: gtk::CheckButton,
+    pub low_preview: gtk::CheckButton,
     pub rec_key: DropDown,
     pub save_key: DropDown,
     pub screen: DropDown,
@@ -178,7 +182,7 @@ impl Layout {
         lang.add_css_class("flat");
         lang.add_css_class("lang");
         let options = gtk::MenuButton::builder()
-            .icon_name("preferences-system-symbolic")
+            .icon_name("emblem-system-symbolic")
             .css_classes(["flat"])
             .build();
         let theme = toolbar_button("weather-clear-night-symbolic");
@@ -188,36 +192,65 @@ impl Layout {
         let folder = toolbar_button("folder-open-symbolic");
         header.pack_end(&options);
         header.pack_end(&folder);
-        header.pack_end(&theme);
-        header.pack_end(&lang);
+
         win.set_titlebar(Some(&header));
 
         let popover = gtk::Popover::new();
         let preferences = Row::new(Vertical, 8);
-        preferences.set_width_request(255);
+        preferences.set_width_request(310);
         preferences.add_css_class("prefs");
         let fps = DropDown::from_strings(&["30 FPS", "60 FPS"]);
         let codec = dropdown();
         let video_codec = DropDown::from_strings(&crate::encoder::CODECS);
         let location = Button::new();
-        for d in [&fps, &video_codec, &codec] {
-            preferences.append(d);
-        }
+        let auto = Button::new();
+        auto.add_css_class("suggested-action");
+        preferences.append(&auto);
+        let video = Row::new(Horizontal, 8);
+        video_codec.set_hexpand(true);
+        video.append(&video_codec);
+        video.append(&fps);
+        preferences.append(&video);
+        preferences.append(&codec);
         let bitrate = gtk::SpinButton::with_range(2., 24., 1.);
         let rec_key = dropdown();
         let save_key = dropdown();
-        let prefs = [label("", "field"), label("", "field"), label("", "field")];
+        let prefs: [Label; 5] = std::array::from_fn(|_| label("", "field"));
         let rate = Row::new(Horizontal, 10);
         prefs[0].set_hexpand(true);
         rate.append(&prefs[0]);
         rate.append(&bitrate);
         preferences.append(&rate);
+        let minutes = gtk::SpinButton::with_range(1., 10., 1.);
+        let duration = Row::new(Horizontal, 8);
+        prefs[3].set_hexpand(true);
+        duration.append(&prefs[3]);
+        duration.append(&minutes);
+        preferences.append(&duration);
+        let hide_pointer = gtk::CheckButton::new();
+        let low_preview = gtk::CheckButton::new();
+        preferences.append(&hide_pointer);
+        preferences.append(&low_preview);
+        preferences.append(&gtk::Separator::new(Horizontal));
         preferences.append(&prefs[1]);
         preferences.append(&rec_key);
         preferences.append(&prefs[2]);
         preferences.append(&save_key);
         preferences.append(&location);
-        popover.set_child(Some(&preferences));
+        let appearance = Row::new(Horizontal, 8);
+        prefs[4].set_hexpand(true);
+        appearance.append(&prefs[4]);
+        appearance.append(&lang);
+        appearance.append(&theme);
+        preferences.append(&appearance);
+        let view = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .max_content_height(470)
+            .propagate_natural_height(true)
+            .propagate_natural_width(true)
+            .child(&preferences)
+            .build();
+        popover.set_child(Some(&view));
         options.set_popover(Some(&popover));
 
         let root = Row::new(Vertical, 12);
@@ -300,8 +333,8 @@ impl Layout {
         row.append(&apps);
         sources.append(&row);
         let (e, tracks) = source(&sources, "multimedia-volume-control-symbolic");
-        let mic_settings = toolbar_button("preferences-system-symbolic");
-        let track_settings = toolbar_button("preferences-system-symbolic");
+        let mic_settings = toolbar_button("emblem-system-symbolic");
+        let track_settings = toolbar_button("emblem-system-symbolic");
         for (picker, btn) in [(&mic, &mic_settings), (&tracks, &track_settings)] {
             picker.parent().and_downcast::<Row>().unwrap().append(btn);
         }
@@ -370,6 +403,10 @@ impl Layout {
             app_label,
             bitrate,
             prefs,
+            minutes,
+            auto,
+            hide_pointer,
+            low_preview,
             rec_key,
             save_key,
             screen,

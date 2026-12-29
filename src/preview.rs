@@ -25,10 +25,12 @@ impl Drop for Feed {
 }
 
 impl Feed {
-    fn new(id: Option<u32>) -> Result<Self> {
+    fn new(id: Option<u32>, low: bool, hide: bool) -> Result<Self> {
         let (w, h) = system::size(id)?;
         ensure!(w > 0 && h > 0 && id != Some(0), "X11");
-        let scale = (800. / f64::from(w)).min(500. / f64::from(h)).min(1.);
+        let scale = ((if low { 480. } else { 800. }) / f64::from(w))
+            .min(500. / f64::from(h))
+            .min(1.);
         let w = (f64::from(w) * scale).round().max(1.) as i32;
         let h = (f64::from(h) * scale).round().max(1.) as i32;
         let backing = id.and_then(|id| system::backing(id).ok());
@@ -42,9 +44,9 @@ impl Feed {
             "-f",
             "x11grab",
             "-framerate",
-            "12",
+            if low { "4" } else { "12" },
             "-draw_mouse",
-            "1",
+            if hide { "0" } else { "1" },
         ]);
         if let Some(id) = id {
             cmd.args(["-window_id", &id.to_string()]);
@@ -114,6 +116,17 @@ impl Preview {
         }
     }
 
+    pub fn frame(&self, frame: Vec<u8>) {
+        let texture = gdk::MemoryTexture::new(
+            480,
+            270,
+            gdk::MemoryFormat::R8g8b8a8,
+            &glib::Bytes::from_owned(frame),
+            480 * 4,
+        );
+        self.picture.set_paintable(Some(&texture));
+        self.message.set_visible(false);
+    }
     pub fn stop(&self) {
         if let Some(id) = self.timer.take() {
             id.remove();
@@ -121,7 +134,7 @@ impl Preview {
         self.picture.set_paintable(None::<&gdk::Paintable>);
     }
 
-    pub fn show(&self, id: Option<u32>, en: bool, valid: bool) {
+    pub fn show(&self, id: Option<u32>, en: bool, valid: bool, low: bool, hide: bool) {
         self.stop();
         let failure = if en {
             "Window unavailable. Refresh the source list."
@@ -134,41 +147,52 @@ impl Preview {
             "Загрузка предпросмотра…"
         });
         self.message.set_visible(true);
+        if system::wayland() {
+            self.message.set_label(if en {
+                "Choose a screen or window in the system dialog when starting capture."
+            } else {
+                "При запуске записи выберите экран или окно в системном диалоге."
+            });
+            return;
+        }
         if !valid {
             self.message.set_label(failure);
             return;
         }
-        let Ok(feed) = Feed::new(id) else {
+        let Ok(feed) = Feed::new(id, low, hide) else {
             self.message.set_label(failure);
             return;
         };
         let pic = self.picture.clone();
         let msg = self.message.clone();
         let timer_handle = self.timer.clone();
-        let timer = glib::timeout_add_local(Duration::from_millis(70), move || {
-            match feed.frames.try_recv() {
-                Ok(frame) => {
-                    let texture = gdk::MemoryTexture::new(
-                        feed.w,
-                        feed.h,
-                        gdk::MemoryFormat::R8g8b8a8,
-                        &glib::Bytes::from_owned(frame),
-                        feed.w as usize * 4,
-                    );
-                    pic.set_paintable(Some(&texture));
-                    msg.set_visible(false);
+        let timer = glib::timeout_add_local(
+            Duration::from_millis(if low { 220 } else { 70 }),
+            move || {
+                match feed.frames.try_recv() {
+                    Ok(frame) => {
+                        let texture = gdk::MemoryTexture::new(
+                            feed.w,
+                            feed.h,
+                            gdk::MemoryFormat::R8g8b8a8,
+                            &glib::Bytes::from_owned(frame),
+                            feed.w as usize * 4,
+                        );
+                        pic.set_paintable(Some(&texture));
+                        msg.set_visible(false);
+                    }
+                    Err(TryRecvError::Disconnected) => {
+                        msg.set_label(failure);
+                        msg.set_visible(true);
+                        pic.set_paintable(None::<&gdk::Paintable>);
+                        timer_handle.take();
+                        return glib::ControlFlow::Break;
+                    }
+                    Err(TryRecvError::Empty) => {}
                 }
-                Err(TryRecvError::Disconnected) => {
-                    msg.set_label(failure);
-                    msg.set_visible(true);
-                    pic.set_paintable(None::<&gdk::Paintable>);
-                    timer_handle.take();
-                    return glib::ControlFlow::Break;
-                }
-                Err(TryRecvError::Empty) => {}
-            }
-            glib::ControlFlow::Continue
-        });
+                glib::ControlFlow::Continue
+            },
+        );
         self.timer.replace(Some(timer));
     }
 }

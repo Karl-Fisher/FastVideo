@@ -3,9 +3,11 @@ mod audio;
 mod encoder;
 mod layout;
 mod mixer;
+mod portal;
 mod preview;
 mod replay;
 mod session;
+mod settings;
 mod system;
 mod tray;
 
@@ -131,6 +133,9 @@ impl App {
         let mut s = self.settings.borrow_mut();
         s.system = self.selected_device(true);
         s.mic = self.selected_device(false);
+        s.replay_minutes = self.ui.minutes.value_as_int().clamp(1, 10) as u32;
+        s.hide_pointer = self.ui.hide_pointer.is_active();
+        s.low_preview = self.ui.low_preview.is_active();
         s.smooth = self.ui.fps.selected() == 1;
         s.software = self.ui.codec.selected() == 1;
         s.tracks = self.ui.tracks.selected().min(3);
@@ -163,7 +168,11 @@ impl App {
             }
         }
         let windows = self.windows.borrow();
-        let mut labels = vec![self.tr("Весь экран", "Entire screen")];
+        let mut labels = vec![if system::wayland() {
+            self.tr("Выбор через портал", "Choose via portal")
+        } else {
+            self.tr("Весь экран", "Entire screen")
+        }];
         labels.extend(windows.iter().map(|(_, title)| title.as_str()));
         let index = windows
             .iter()
@@ -241,6 +250,17 @@ impl App {
             .set_tooltip_text(Some(self.tr("Видеокодек", "Video codec")));
         ui.hide
             .set_tooltip_text(Some(self.tr("Свернуть в трей", "Hide in tray")));
+        ui.auto
+            .set_label(self.tr("Подобрать настройки видео", "Optimize video settings"));
+        ui.prefs[3].set_label(self.tr("Длина повтора, мин", "Replay length, min"));
+        ui.prefs[4].set_label(self.tr("Язык и тема", "Language and theme"));
+        ui.minutes.set_value(s.minutes() as f64);
+        ui.hide_pointer
+            .set_label(Some(self.tr("Скрывать указатель", "Hide pointer")));
+        ui.hide_pointer.set_active(s.hide_pointer);
+        ui.low_preview
+            .set_label(Some(self.tr("Экономный предпросмотр", "Low-power preview")));
+        ui.low_preview.set_active(s.low_preview);
         ui.bitrate.set_value(s.bitrate as f64);
         ui.prefs[0].set_label(self.tr("Битрейт, Мбит/с", "Bitrate, Mbps"));
         ui.prefs[1].set_label(self.tr("Начать / остановить", "Start / stop recording"));
@@ -328,24 +348,30 @@ impl App {
         );
         ui.progress.set_visible(replay);
         ui.progress
-            .set_fraction(state.seconds as f64 / replay::LENGTH as f64);
+            .set_fraction(state.seconds as f64 / (s.minutes() * 60) as f64);
         ui.save_label.set_label(if state.saving {
             self.tr("Сохранение…", "Saving…")
         } else {
             self.tr("Сохранить повтор", "Save replay")
         });
-        ui.keys
-            .set_visible(!s.save_key.is_empty() && (!replay || state.key.is_some()));
+        ui.keys.set_visible(
+            !s.save_key.is_empty() && (!replay || state.key.is_some() || system::wayland()),
+        );
         if replay {
             ui.replay_details.set_label(&format!(
-                "{:02}:{:02} / 05:00  ·  {}",
+                "{:02}:{:02} / {:02}:00  ·  {}",
                 state.seconds / 60,
                 state.seconds % 60,
+                s.minutes(),
                 self.tr("В памяти", "In memory")
             ));
         } else {
-            ui.replay_details
-                .set_label(self.tr("Последние 5 минут", "Last 5 minutes"));
+            ui.replay_details.set_label(&format!(
+                "{} {} {}",
+                self.tr("Последние", "Last"),
+                s.minutes(),
+                self.tr("мин", "min")
+            ));
         }
         let elapsed = state.recording.map_or(0, |t| t.elapsed().as_secs());
         ui.timer.set_label(&format!(
@@ -379,7 +405,9 @@ impl App {
             30
         };
         let codec = encoder::SHORT[s.video_codec as usize];
-        let info = if state.stopping {
+        let info = if system::wayland() && !active {
+            format!("Wayland · {fps} FPS · {codec}")
+        } else if state.stopping {
             self.tr("Остановка…", "Stopping…").to_owned()
         } else if active && !ready {
             self.tr("Запуск…", "Starting…").to_owned()
@@ -441,7 +469,7 @@ impl App {
             return;
         }
         let hotkey = self.settings.borrow().save_key.clone();
-        let key = if buffer && !hotkey.is_empty() {
+        let key = if buffer && !system::wayland() && !hotkey.is_empty() {
             match Shortcut::register(&hotkey) {
                 Ok(key) => Some(key),
                 Err(e) => {
@@ -481,6 +509,11 @@ impl App {
         let mut changed = !events.is_empty();
         for event in events {
             match event {
+                Event::Preview(frame) => {
+                    if self.ui.win.is_mapped() {
+                        self.preview.frame(frame);
+                    }
+                }
                 Event::Ready(name) => state.encoder = Some(name),
                 Event::Seconds(n) => state.seconds = n,
                 Event::Recording(result) => {
@@ -498,6 +531,9 @@ impl App {
                         self.fail(self.tr("Ошибка записи", "Capture failed"), &e);
                     }
                     drop(state);
+                    if system::wayland() {
+                        self.show_preview()
+                    }
                     self.render();
                     return glib::ControlFlow::Break;
                 }
@@ -550,6 +586,8 @@ impl App {
             window,
             self.settings.borrow().english,
             window.is_some() || self.ui.screen.selected() == 0,
+            self.settings.borrow().low_preview,
+            self.settings.borrow().hide_pointer,
         );
     }
 
@@ -616,7 +654,7 @@ impl App {
     fn register_record(&self) {
         self.rec_hotkey.take();
         let key = self.settings.borrow().record_key.clone();
-        if key.is_empty() {
+        if key.is_empty() || system::wayland() {
             return;
         }
         match Shortcut::register(&key) {
@@ -643,6 +681,40 @@ impl App {
                     });
                 }
             }
+        }
+        if system::wayland() {
+            let keys = gtk::EventControllerKey::new();
+            let weak = Rc::downgrade(self);
+            keys.connect_key_pressed(move |_, key, _, mods| {
+                use gtk::gdk::ModifierType as M;
+                let Some(this) = weak.upgrade() else {
+                    return glib::Propagation::Proceed;
+                };
+                let mut parts = Vec::new();
+                for (mask, label) in [
+                    (M::CONTROL_MASK, "Ctrl"),
+                    (M::ALT_MASK, "Alt"),
+                    (M::SUPER_MASK, "Super"),
+                    (M::SHIFT_MASK, "Shift"),
+                ] {
+                    if mods.contains(mask) {
+                        parts.push(label)
+                    }
+                }
+                let combo = format!("{}+{}", parts.join("+"), key.name().unwrap_or_default());
+                let target = if this.settings.borrow().record_key == combo {
+                    &this.ui.record
+                } else if this.settings.borrow().save_key == combo {
+                    &this.ui.save
+                } else {
+                    return glib::Propagation::Proceed;
+                };
+                if target.is_sensitive() {
+                    target.emit_clicked()
+                }
+                glib::Propagation::Stop
+            });
+            ui.win.add_controller(keys);
         }
         self.register_record();
         let weak = Rc::downgrade(self);
@@ -686,6 +758,24 @@ impl App {
         watch!(ui.apps.popover().unwrap(), connect_show, |this, _p| {
             this.applications()
         });
+        watch!(ui.auto, connect_clicked, |this, _btn| {
+            system::optimize(&mut this.settings.borrow_mut());
+            this.translate();
+            this.persist();
+            this.show_preview();
+            this.render();
+        });
+        watch!(ui.minutes, connect_value_changed, |this, _s| {
+            this.persist();
+            this.render();
+        });
+        for check in [&ui.hide_pointer, &ui.low_preview] {
+            watch!(check, connect_toggled, |this, _s| {
+                this.persist();
+                this.show_preview();
+                this.render();
+            });
+        }
         watch!(ui.bitrate, connect_value_changed, |this, _s| {
             this.persist();
             this.render()
