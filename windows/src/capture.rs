@@ -161,8 +161,8 @@ fn run(
 
     encoder::transport(&mut cmd);
     let mut process = Process::spawn(&mut cmd)?;
-    let stdout = process.child.stdout.take().unwrap();
-    let mut pipe = process.child.stdin.take().unwrap();
+    let stdout = process.output().unwrap();
+    let mut pipe = process.input().unwrap();
     let (events, send) = (tx.clone(), tx.clone());
     let (commands, requests) = mpsc::channel();
     let _ = send.send(Event::Ready(enc.name(s.video_codec)));
@@ -194,7 +194,7 @@ fn run(
         }
     });
     let mut failed = None;
-    while process.child.try_wait()?.is_none() {
+    while process.running()? {
         if let Ok(e) = err.try_recv() {
             failed = Some(e);
             break;
@@ -209,9 +209,9 @@ fn run(
     }
     let _ = stop.send(());
     let start = Instant::now();
-    while process.child.try_wait()?.is_none() {
+    while process.running()? {
         if start.elapsed().as_secs() > 5 {
-            let _ = process.child.kill();
+            process.terminate();
             break;
         }
         thread::sleep(Duration::from_millis(40));

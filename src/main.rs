@@ -10,6 +10,7 @@ mod session;
 mod settings;
 mod system;
 mod tray;
+mod xpreview;
 
 use gtk::{gio, glib, prelude::*};
 use layout::Layout;
@@ -133,6 +134,7 @@ impl App {
         let mut s = self.settings.borrow_mut();
         s.system = self.selected_device(true);
         s.mic = self.selected_device(false);
+        s.replay_storage = self.ui.storage.selected().min(2);
         s.replay_minutes = self.ui.minutes.value_as_int().clamp(1, 10) as u32;
         s.hide_pointer = self.ui.hide_pointer.is_active();
         s.low_preview = self.ui.low_preview.is_active();
@@ -254,6 +256,19 @@ impl App {
             .set_label(self.tr("Подобрать настройки видео", "Optimize video settings"));
         ui.prefs[3].set_label(self.tr("Длина повтора, мин", "Replay length, min"));
         ui.prefs[4].set_label(self.tr("Язык и тема", "Language and theme"));
+        replace(
+            &ui.storage,
+            vec![
+                self.tr("Буфер · ОЗУ", "Buffer · RAM"),
+                self.tr("Буфер · 64 МиБ + диск", "Buffer · 64 MiB + disk"),
+                self.tr("Буфер · Диск", "Buffer · Disk"),
+            ],
+            s.replay_storage.min(2) as usize,
+        );
+        ui.storage.set_tooltip_text(Some(self.tr(
+            "Временные файлы в папке записей удаляются автоматически.",
+            "Temporary files in the recording folder are removed automatically.",
+        )));
         ui.minutes.set_value(s.minutes() as f64);
         ui.hide_pointer
             .set_label(Some(self.tr("Скрывать указатель", "Hide pointer")));
@@ -363,7 +378,11 @@ impl App {
                 state.seconds / 60,
                 state.seconds % 60,
                 s.minutes(),
-                self.tr("В памяти", "In memory")
+                match s.replay_storage {
+                    1 => self.tr("ОЗУ + диск", "RAM + disk"),
+                    2 => self.tr("Диск", "Disk"),
+                    _ => self.tr("В памяти", "In memory"),
+                }
             ));
         } else {
             ui.replay_details.set_label(&format!(
@@ -426,7 +445,7 @@ impl App {
             )
         };
         ui.status.set_label(&info);
-        tray::changed(self);
+        tray::changed(&self.ui, &self.revision);
         if ui.notice.text().is_empty() || ui.notice.text().starts_with("📁") {
             ui.notice
                 .set_label(&format!("📁  {}", self.settings.borrow().folder.display()));
@@ -505,12 +524,14 @@ impl App {
         let Some(session) = &state.session else {
             return glib::ControlFlow::Break;
         };
-        let events: Vec<_> = session.events.try_iter().collect();
+        let events: Vec<_> = session.pending();
         let mut changed = !events.is_empty();
         for event in events {
             match event {
-                Event::Preview(frame) => {
-                    if self.ui.win.is_mapped() {
+                Event::Preview(latest) => {
+                    if let Some(frame) = latest.lock().unwrap().take()
+                        && self.ui.win.is_mapped()
+                    {
                         self.preview.frame(frame);
                     }
                 }
@@ -545,7 +566,7 @@ impl App {
             && state.seconds > 0
         {
             state.saving = true;
-            let _ = state.session.as_ref().unwrap().actions.send(Action::Save);
+            let _ = state.session.as_ref().unwrap().send(Action::Save);
             changed = true;
         }
         if let Some(t) = state.recording {
@@ -565,7 +586,7 @@ impl App {
     fn send(&self, action: Action) {
         let mut state = self.state.borrow_mut();
         if let Some(session) = &state.session {
-            let _ = session.actions.send(action);
+            let _ = session.send(action);
             match action {
                 Action::Start => state.recording = Some(Instant::now()),
                 Action::End => state.finishing = true,
@@ -668,6 +689,34 @@ impl App {
         }
     }
 
+    fn edit_audio(self: &Rc<Self>, open: fn(mixer::Editor)) {
+        let weak = Rc::downgrade(self);
+        self.editing.set(true);
+        let owner = Rc::downgrade(self);
+        open(mixer::Editor::new(
+            &self.ui.win,
+            self.settings.borrow().clone(),
+            move |settings, custom| {
+                if let Some(app) = weak.upgrade() {
+                    let mut current = app.settings.borrow_mut();
+                    current.mic_fx = settings.mic_fx;
+                    current.mixer = settings.mixer;
+                    drop(current);
+                    if custom {
+                        app.ui.tracks.set_selected(3);
+                    }
+                    app.persist();
+                    app.render();
+                }
+            },
+            move || {
+                if let Some(app) = owner.upgrade() {
+                    app.editing.set(false)
+                }
+            },
+        ));
+    }
+
     fn connect(self: &Rc<Self>) {
         let ui = &self.ui;
         macro_rules! watch {
@@ -744,10 +793,10 @@ impl App {
             this.ui.win.set_visible(false)
         });
         watch!(ui.mic_settings, connect_clicked, |this, _btn| {
-            crate::mixer::microphone(&this)
+            this.edit_audio(mixer::microphone)
         });
         watch!(ui.track_settings, connect_clicked, |this, _btn| {
-            crate::mixer::tracks(&this)
+            this.edit_audio(mixer::tracks)
         });
         watch!(ui.theme, connect_clicked, |this, _btn| {
             let dark = this.settings.borrow().dark;
@@ -759,7 +808,7 @@ impl App {
             this.applications()
         });
         watch!(ui.auto, connect_clicked, |this, _btn| {
-            system::optimize(&mut this.settings.borrow_mut());
+            encoder::optimize(&mut this.settings.borrow_mut());
             this.translate();
             this.persist();
             this.show_preview();
@@ -868,6 +917,7 @@ impl App {
         });
         for d in [
             &ui.fps,
+            &ui.storage,
             &ui.video_codec,
             &ui.codec,
             &ui.system,
@@ -956,7 +1006,7 @@ fn main() -> glib::ExitCode {
             preview: preview::Preview::new(&ui.preview),
             rec_hotkey: RefCell::default(),
             ui,
-            settings: RefCell::new(Settings::load()),
+            settings: RefCell::new(Settings::load(encoder::optimize)),
             state: RefCell::new(State::default()),
             windows: RefCell::default(),
             devices: RefCell::default(),
@@ -979,17 +1029,17 @@ fn main() -> glib::ExitCode {
 mod tests {
     use super::*;
     use anyhow::{Result, ensure};
-    use std::{process::Command, sync::mpsc::RecvTimeoutError};
+    use std::process::Command;
 
-    fn iterate(ms: u64) {
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_millis(ms) {
-            let context = glib::MainContext::default();
-            while context.pending() {
-                context.iteration(false);
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
+    fn painted(win: &gtk::ApplicationWindow) {
+        let run = glib::MainLoop::new(None, false);
+        let next = run.clone();
+        win.add_tick_callback(move |_, _| {
+            let done = next.clone();
+            glib::idle_add_local_once(move || done.quit());
+            glib::ControlFlow::Break
+        });
+        run.run();
     }
 
     fn snapshot(win: &gtk::ApplicationWindow, name: &str) {
@@ -1013,7 +1063,7 @@ mod tests {
             .build();
         application.register(None::<&gio::Cancellable>)?;
         let out = std::env::temp_dir().join(format!("fastvideo-smoke-{}", std::process::id()));
-        let settings = Settings::load();
+        let settings = Settings::load(encoder::optimize);
         let ui = Layout::new(&application);
         let controller = Rc::new(App {
             editing: Cell::new(false),
@@ -1034,14 +1084,14 @@ mod tests {
         controller.load_sources(true);
         controller.render();
         controller.ui.win.present();
-        iterate(700);
+        painted(&controller.ui.win);
         snapshot(&controller.ui.win, "ru.png");
         controller.settings.borrow_mut().english = true;
         controller.settings.borrow_mut().dark = false;
         controller.translate();
         controller.load_sources(false);
         controller.render();
-        iterate(300);
+        painted(&controller.ui.win);
         snapshot(&controller.ui.win, "en.png");
         let ids = Command::new("xdotool")
             .args(["search", "--onlyvisible", "--name", &format!("^{name}$")])
@@ -1054,54 +1104,59 @@ mod tests {
         let key = Shortcut::register(&system::save_key())?;
         let session = Session::spawn(test_settings.clone(), Some(id), true);
         let mut saved = 0;
-        let start = Instant::now();
-        loop {
-            iterate(50);
-            ensure!(start.elapsed().as_secs() < 18, "timeout");
-            match session.events.recv_timeout(Duration::from_millis(40)) {
-                Ok(event) => {
-                    eprintln!("{event:?}");
-                    match event {
-                        Event::Ready(_) => session.actions.send(Action::Start)?,
-                        Event::Seconds(2) => session.actions.send(Action::Save)?,
-                        Event::Seconds(3) => session.actions.send(Action::End)?,
-                        Event::Clip(result) | Event::Recording(result) => {
-                            let path = result?;
-                            let probe = Command::new("ffprobe")
-                                .args([
-                                    "-v",
-                                    "error",
-                                    "-show_entries",
-                                    "stream=codec_name,width,height,duration",
-                                ])
-                                .arg(&path)
-                                .output()?;
-                            ensure!(probe.status.success());
-                            eprintln!("{}", String::from_utf8_lossy(&probe.stdout));
-                            std::fs::remove_file(path)?;
-                            saved += 1;
-                            if saved == 2 {
-                                session.actions.send(Action::Quit)?;
-                            }
-                        }
-                        Event::Done(result) => {
-                            result?;
-                            break;
-                        }
-                        _ => {}
+        for _ in 0..24 {
+            let event = session.wait()?;
+            eprintln!("{event:?}");
+            match event {
+                Event::Ready(_) => session.send(Action::Start)?,
+                Event::Seconds(2) => session.send(Action::Save)?,
+                Event::Seconds(3) => session.send(Action::End)?,
+                Event::Clip(result) | Event::Recording(result) => {
+                    let path = result?;
+                    let probe = Command::new("ffprobe")
+                        .args([
+                            "-v",
+                            "error",
+                            "-show_entries",
+                            "stream=codec_name,width,height,duration",
+                        ])
+                        .arg(&path)
+                        .output()?;
+                    ensure!(probe.status.success());
+                    eprintln!("{}", String::from_utf8_lossy(&probe.stdout));
+                    std::fs::remove_file(path)?;
+                    saved += 1;
+                    if saved == 2 {
+                        session.send(Action::Quit)?;
                     }
                 }
-                Err(RecvTimeoutError::Disconnected) => anyhow::bail!("worker disconnected"),
+                Event::Done(result) => {
+                    result?;
+                    break;
+                }
                 _ => {}
             }
         }
         ensure!(saved == 2);
         drop(key);
         let direct = Session::spawn(test_settings, Some(id), false);
-        iterate(1800);
-        direct.actions.send(Action::Quit)?;
+        ensure!(matches!(direct.wait()?, Event::Ready(_)));
+        let mut written = false;
+        for _ in 0..120 {
+            written = std::fs::read_dir(&out)?
+                .flatten()
+                .any(|e| e.metadata().is_ok_and(|m| m.len() > 1024));
+            if written {
+                break;
+            }
+            if let Ok(event) = direct.next_timeout(Duration::from_millis(100)) {
+                anyhow::bail!("{event:?}")
+            }
+        }
+        ensure!(written, "no MP4 fragment written");
+        direct.send(Action::Quit)?;
         let mut recorded = false;
-        while let Ok(event) = direct.events.recv_timeout(Duration::from_secs(8)) {
+        while let Ok(event) = direct.wait() {
             eprintln!("{event:?}");
             match event {
                 Event::Recording(result) => {

@@ -496,6 +496,7 @@ fn main() {
         let class = WNDCLASSW {
             lpfnWndProc: Some(wnd),
             hInstance: instance,
+            hIcon: LoadIconW(instance, 1 as *const u16),
             lpszClassName: name.as_ptr(),
             hCursor: LoadCursorW(null_mut(), IDC_ARROW),
             hbrBackground: (COLOR_BTNFACE + 1) as _,

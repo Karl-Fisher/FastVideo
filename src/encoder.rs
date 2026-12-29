@@ -311,18 +311,8 @@ pub fn names(settings: &Settings) -> Vec<String> {
         .collect()
 }
 
-pub fn metadata(c: &mut Command, names: &[String]) {
-    for (i, name) in names.iter().enumerate() {
-        c.args([
-            format!("-metadata:s:a:{i}").as_str(),
-            &format!("handler_name={name}"),
-            &format!("-disposition:a:{i}"),
-            if i == 0 { "default" } else { "0" },
-        ]);
-    }
-}
-
 pub use crate::audio::apply as audio;
+pub use crate::audio::metadata;
 
 // Keep each keyframe fragment independently relocatable. The replay reader
 // shares the sample descriptions across all fragments in the rolling buffer.
@@ -339,4 +329,14 @@ pub fn transport(c: &mut Command) {
         "pipe:1",
     ])
     .stdout(Stdio::piped());
+}
+
+#[cfg(unix)]
+pub fn optimize(s: &mut Settings) {
+    let size = system::size(None).unwrap_or((1920, 1080));
+    let probe = Settings {
+        bitrate: 8,
+        ..Default::default()
+    };
+    s.optimize(size, !matches!(Encoder::best(&probe, size), Encoder::Cpu));
 }

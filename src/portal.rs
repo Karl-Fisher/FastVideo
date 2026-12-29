@@ -43,11 +43,15 @@ impl Portal {
         let mut child = py.spawn()?;
         cmd.stdin(child.stdout.take().unwrap());
         std::thread::spawn(move || {
+            let latest = std::sync::Arc::new(std::sync::Mutex::new(None));
             loop {
                 let mut frame = vec![0; 480 * 270 * 4];
-                if preview.read_exact(&mut frame).is_err()
-                    || tx.send(Event::Preview(frame)).is_err()
-                {
+                if preview.read_exact(&mut frame).is_err() {
+                    break;
+                }
+                // One pending notification, however long GTK is busy.
+                let pending = latest.lock().unwrap().replace(frame).is_some();
+                if !pending && tx.send(Event::Preview(latest.clone())).is_err() {
                     break;
                 }
             }

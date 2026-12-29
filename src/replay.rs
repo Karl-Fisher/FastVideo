@@ -18,8 +18,75 @@ const TICKS: u64 = 90_000;
 struct Fragment {
     init: Arc<Vec<u8>>,
     data: Vec<u8>,
+    #[cfg(unix)]
+    stored: Option<DiskSlice>,
 }
 type Block = Arc<Fragment>;
+
+impl Fragment {
+    fn size(&self) -> usize {
+        #[cfg(unix)]
+        if let Some(part) = &self.stored {
+            return part.len;
+        }
+        self.data.len()
+    }
+}
+
+// Files have no directory entry. Exports keep their own references until
+// the last read finishes, even when the ring rolls over in the meantime.
+#[cfg(unix)]
+struct DiskSlice {
+    file: Arc<fs::File>,
+    offset: u64,
+    len: usize,
+}
+#[cfg(unix)]
+impl DiskSlice {
+    fn read(&self) -> Result<Vec<u8>> {
+        use std::os::unix::fs::FileExt;
+        let mut bytes = vec![0; self.len];
+        self.file.read_exact_at(&mut bytes, self.offset)?;
+        Ok(bytes)
+    }
+}
+
+#[cfg(unix)]
+#[derive(Default)]
+struct Cache {
+    current: Option<Arc<fs::File>>,
+    offset: u64,
+}
+
+#[cfg(unix)]
+impl Cache {
+    fn store(&mut self, folder: &Path, data: &[u8]) -> Result<DiskSlice> {
+        use std::os::unix::fs::{FileExt, OpenOptionsExt};
+        if self.current.is_none() || self.offset >= 16 * 1024 * 1024 {
+            fs::create_dir_all(folder)?;
+            let file = fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .mode(0o600)
+                .custom_flags(libc::O_TMPFILE)
+                .open(folder)
+                .context(
+                    "Replay cache: choose a local filesystem supporting O_TMPFILE or use RAM",
+                )?;
+            self.current = Some(Arc::new(file));
+            self.offset = 0;
+        }
+        let file = self.current.as_ref().unwrap();
+        file.write_all_at(data, self.offset)?;
+        let part = DiskSlice {
+            file: file.clone(),
+            offset: self.offset,
+            len: data.len(),
+        };
+        self.offset += data.len() as u64;
+        Ok(part)
+    }
+}
 
 #[derive(Default)]
 struct Ring {
@@ -27,6 +94,8 @@ struct Ring {
     bytes: usize,
     seconds: u64,
     budget: usize,
+    #[cfg(unix)]
+    cache: Cache,
 }
 
 impl Ring {
@@ -46,9 +115,28 @@ impl Ring {
         while self.entries.len() > 1
             && (self.bytes > self.budget || self.entries[1].0 + self.seconds * TICKS <= end)
         {
-            self.bytes -= self.entries.pop_front().unwrap().1.data.len();
+            self.bytes -= self.entries.pop_front().unwrap().1.size();
         }
         (end - self.entries[0].0) / TICKS
+    }
+    #[cfg(unix)]
+    fn spill(&mut self, folder: &Path, limit: usize) -> Result<()> {
+        let mut retained = 0;
+        for (_, block) in self.entries.iter_mut().rev() {
+            if block.stored.is_some() {
+                break;
+            }
+            retained += block.data.len();
+            if retained > limit {
+                let stored = self.cache.store(folder, &block.data)?;
+                *block = Arc::new(Fragment {
+                    init: block.init.clone(),
+                    data: Vec::new(),
+                    stored: Some(stored),
+                });
+            }
+        }
+        Ok(())
     }
     fn snapshot(&self) -> Vec<Block> {
         self.entries.iter().map(|(_, b)| b.clone()).collect()
@@ -145,6 +233,8 @@ fn blocks(
             b"mdat" => {
                 let (from, to) = timing.take().context("MP4 moof")?;
                 let block = Fragment {
+                    #[cfg(unix)]
+                    stored: None,
                     init: init.clone(),
                     data: std::mem::take(&mut data),
                 };
@@ -163,7 +253,7 @@ pub fn filename(folder: &Path, kind: &str) -> Result<PathBuf> {
 }
 
 pub struct Process {
-    pub child: Child,
+    child: Child,
     errors: JoinHandle<String>,
 }
 
@@ -188,6 +278,26 @@ impl Process {
         Ok(Self { child, errors })
     }
 
+    pub fn output(&mut self) -> Option<std::process::ChildStdout> {
+        self.child.stdout.take()
+    }
+    pub fn input(&mut self) -> Option<std::process::ChildStdin> {
+        self.child.stdin.take()
+    }
+    pub fn running(&mut self) -> io::Result<bool> {
+        Ok(self.child.try_wait()?.is_none())
+    }
+    pub fn terminate(&mut self) {
+        let _ = self.child.kill();
+    }
+    fn write(&mut self, data: &[u8]) -> Result<()> {
+        Ok(self
+            .child
+            .stdin
+            .as_mut()
+            .context("MP4 input closed")?
+            .write_all(data)?)
+    }
     pub fn finish(mut self) -> Result<()> {
         self.child.stdin.take();
         let status = self.child.wait()?;
@@ -234,12 +344,15 @@ impl Writer {
         })
     }
     fn write(&mut self, b: &Block) -> Result<()> {
-        let pipe = self.process.child.stdin.as_mut().unwrap();
         if !self.started {
-            pipe.write_all(&b.init)?;
+            self.process.write(&b.init)?;
             self.started = true;
         }
-        Ok(pipe.write_all(&b.data)?)
+        #[cfg(unix)]
+        if let Some(part) = &b.stored {
+            return self.process.write(&part.read()?);
+        }
+        self.process.write(&b.data)
     }
     fn finish(self) -> Result<PathBuf> {
         self.process.finish()?;
@@ -270,7 +383,7 @@ pub enum Action {
 #[derive(Debug)]
 pub enum Event {
     #[cfg(unix)]
-    Preview(Vec<u8>),
+    Preview(Arc<std::sync::Mutex<Option<Vec<u8>>>>),
     Ready(&'static str),
     Seconds(u64),
     Recording(Result<PathBuf>),
@@ -298,6 +411,12 @@ pub fn stream(
         };
         #[cfg(unix)]
         let seconds = ring.push(start, end, block.clone());
+        #[cfg(unix)]
+        match settings.replay_storage {
+            1 => ring.spill(&folder, 64 * 1024 * 1024)?,
+            2 => ring.spill(&folder, 0)?,
+            _ => {}
+        }
         let _ = tx.send(Event::Seconds(seconds.min(ring.seconds)));
         let mut end_recording = false;
         for action in requests.try_iter() {
@@ -347,6 +466,37 @@ pub fn stream(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    #[test]
+    fn spill_survives_eviction() -> Result<()> {
+        let mut ring = Ring::new(&Settings {
+            replay_minutes: 1,
+            ..Default::default()
+        });
+        let dir = std::env::temp_dir();
+        for n in 0..65 {
+            ring.push(
+                n * TICKS,
+                (n + 1) * TICKS,
+                Arc::new(Fragment {
+                    init: Default::default(),
+                    stored: None,
+                    data: vec![n as u8; 32],
+                }),
+            );
+            ring.spill(&dir, 64)?;
+        }
+        let snap = ring.snapshot();
+        assert_eq!(ring.bytes, 60 * 32);
+        assert_eq!(snap.iter().map(|b| b.data.len()).sum::<usize>(), 64);
+        ring.spill(&dir, 0)?;
+        assert!(ring.entries.iter().all(|(_, b)| b.stored.is_some()));
+        drop(ring);
+        for (i, b) in snap.iter().take(58).enumerate() {
+            assert_eq!(b.stored.as_ref().unwrap().read()?, vec![(i + 5) as u8; 32]);
+        }
+        Ok(())
+    }
     #[test]
     fn selectable_length() {
         for minutes in 1..=10 {
@@ -359,6 +509,8 @@ mod tests {
                     n * TICKS,
                     (n + 1) * TICKS,
                     Arc::new(Fragment {
+                        #[cfg(unix)]
+                        stored: None,
                         init: Default::default(),
                         data: vec![0],
                     }),
@@ -375,6 +527,8 @@ mod tests {
                 n * TICKS,
                 (n + 1) * TICKS,
                 Arc::new(Fragment {
+                    #[cfg(unix)]
+                    stored: None,
                     init: Default::default(),
                     data: vec![n as u8; 12],
                 }),
@@ -389,6 +543,8 @@ mod tests {
             750 * TICKS,
             751 * TICKS,
             Arc::new(Fragment {
+                #[cfg(unix)]
+                stored: None,
                 init: Default::default(),
                 data: vec![1],
             }),
@@ -442,8 +598,10 @@ mod integration {
         encoder::transport(&mut c);
         let mut child = Process::spawn(&mut c)?;
         let mut ring = Ring::new(&Settings::default());
-        blocks(child.child.stdout.take().unwrap(), |start, end, block| {
+        blocks(child.output().unwrap(), |start, end, block| {
             ring.push(start, end, block);
+            #[cfg(unix)]
+            ring.spill(&std::env::temp_dir(), 128 * 1024)?;
             Ok(())
         })?;
         child.finish()?;
@@ -516,7 +674,7 @@ mod track_tests {
             encoder::transport(&mut c);
             let mut process = Process::spawn(&mut c)?;
             let mut data = vec![];
-            blocks(process.child.stdout.take().unwrap(), |_, _, chunk| {
+            blocks(process.output().unwrap(), |_, _, chunk| {
                 data.push(chunk);
                 Ok(())
             })?;
@@ -607,7 +765,7 @@ mod codecs {
                     encoder::transport(&mut cmd);
                     let mut process = Process::spawn(&mut cmd)?;
                     let mut parts = vec![];
-                    blocks(process.child.stdout.take().unwrap(), |_, _, chunk| {
+                    blocks(process.output().unwrap(), |_, _, chunk| {
                         parts.push(chunk);
                         Ok(())
                     })?;

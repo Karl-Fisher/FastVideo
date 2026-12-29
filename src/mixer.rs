@@ -1,6 +1,6 @@
 use crate::{
-    App,
     audio::{self, Mic, RATES},
+    system::Settings,
 };
 use gtk::{
     Align, Box as Row, Button, CheckButton, Label,
@@ -8,7 +8,31 @@ use gtk::{
     SpinButton,
     prelude::*,
 };
-use std::rc::Rc;
+
+pub struct Editor {
+    parent: gtk::ApplicationWindow,
+    settings: Settings,
+    apply: Box<dyn Fn(Settings, bool)>,
+    closed: std::rc::Rc<dyn Fn()>,
+}
+impl Editor {
+    pub fn new(
+        parent: &gtk::ApplicationWindow,
+        settings: Settings,
+        apply: impl Fn(Settings, bool) + 'static,
+        closed: impl Fn() + 'static,
+    ) -> Self {
+        Self {
+            parent: parent.clone(),
+            settings,
+            apply: Box::new(apply),
+            closed: std::rc::Rc::new(closed),
+        }
+    }
+    fn tr<'a>(&self, ru: &'a str, en: &'a str) -> &'a str {
+        if self.settings.english { en } else { ru }
+    }
+}
 
 fn label(text: &str, class: &str) -> Label {
     Label::builder()
@@ -27,10 +51,10 @@ fn spin(min: i32, max: i32, value: i32) -> SpinButton {
     b
 }
 
-fn dialog(app: &Rc<App>, name: &str, width: i32) -> (gtk::Window, Row, Button, Button) {
+fn dialog(app: &Editor, name: &str, width: i32) -> (gtk::Window, Row, Button, Button) {
     let win = gtk::Window::builder()
         .title(name)
-        .transient_for(&app.ui.win)
+        .transient_for(&app.parent)
         .destroy_with_parent(true)
         .modal(true)
         .default_width(width)
@@ -38,7 +62,7 @@ fn dialog(app: &Rc<App>, name: &str, width: i32) -> (gtk::Window, Row, Button, B
         .build();
     win.add_css_class("fastvideo");
     win.add_css_class("editor");
-    if app.settings.borrow().dark {
+    if app.settings.dark {
         win.add_css_class("dark");
     }
     let header = gtk::HeaderBar::new();
@@ -69,13 +93,8 @@ fn dialog(app: &Rc<App>, name: &str, width: i32) -> (gtk::Window, Row, Button, B
             win.close()
         }
     });
-    let weak = Rc::downgrade(app);
-    app.editing.set(true);
-    win.connect_unmap(move |_| {
-        if let Some(a) = weak.upgrade() {
-            a.editing.set(false)
-        }
-    });
+    let closed = app.closed.clone();
+    win.connect_unmap(move |_| closed());
     (win, body, save, reset)
 }
 
@@ -96,13 +115,13 @@ fn panel(body: &Row) -> Row {
     p
 }
 
-pub fn microphone(app: &Rc<App>) {
+pub fn microphone(app: Editor) {
     let (win, body, save, reset) = dialog(
-        app,
+        &app,
         app.tr("Настройки микрофона", "Microphone settings"),
         422,
     );
-    let s = app.settings.borrow();
+    let s = &app.settings;
     let mic = &s.mic_fx;
     let hint = if s.mic.is_none() {
         app.tr(
@@ -175,8 +194,7 @@ pub fn microphone(app: &Rc<App>) {
         }
         switches.push(switch);
     }
-    drop(s);
-    let weak = Rc::downgrade(app);
+
     let dialog = win.downgrade();
     let (g, d, t, sw) = (
         gain.clone(),
@@ -193,9 +211,10 @@ pub fn microphone(app: &Rc<App>) {
         }
     });
     save.connect_clicked(move |_| {
-        if let Some(app) = weak.upgrade() {
+        {
             let on = |i: usize| switches[i].is_active();
-            app.settings.borrow_mut().mic_fx = Mic {
+            let mut settings = app.settings.clone();
+            settings.mic_fx = Mic {
                 gain: gain.value_as_int(),
                 sync: delay.value_as_int(),
                 mono: on(0),
@@ -206,8 +225,7 @@ pub fn microphone(app: &Rc<App>) {
                 compressor: on(4),
                 limiter: on(5),
             };
-            app.persist();
-            app.render();
+            (app.apply)(settings, false);
         }
         if let Some(win) = dialog.upgrade() {
             win.close()
@@ -216,9 +234,9 @@ pub fn microphone(app: &Rc<App>) {
     win.present();
 }
 
-pub fn tracks(app: &Rc<App>) {
-    let (win, body, save, reset) = dialog(app, app.tr("Микшер дорожек", "Track mixer"), 650);
-    let s = app.settings.borrow();
+pub fn tracks(app: Editor) {
+    let (win, body, save, reset) = dialog(&app, app.tr("Микшер дорожек", "Track mixer"), 650);
+    let s = &app.settings;
     let matrix = gtk::Grid::builder()
         .column_spacing(14)
         .row_spacing(8)
@@ -270,7 +288,7 @@ pub fn tracks(app: &Rc<App>) {
         matrix.attach(&l, i + 2, 0, 1, 1);
     }
     let mut rows = vec![];
-    for (n, source) in audio::sources(&s, true).into_iter().enumerate() {
+    for (n, source) in audio::sources(s, true).into_iter().enumerate() {
         let y = n as i32 + 1;
         let l = label(&source.name, "field");
         l.set_hexpand(true);
@@ -369,7 +387,7 @@ pub fn tracks(app: &Rc<App>) {
         },
         true,
     );
-    drop(s);
+
     let (r, o) = (rows.clone(), outputs.clone());
     let reset_normalize = normalize.clone();
     reset.connect_clicked(move |_| {
@@ -386,11 +404,10 @@ pub fn tracks(app: &Rc<App>) {
             default.set_active(i == 0);
         }
     });
-    let weak = Rc::downgrade(app);
+
     let dialog = win.downgrade();
     save.connect_clicked(move |_| {
-        let Some(app) = weak.upgrade() else { return };
-        let mut settings = app.settings.borrow().clone();
+        let mut settings = app.settings.clone();
         settings.mixer.normalize_system = normalize.is_active();
         let mut used = 0u8;
         for (id, gain, checks, active) in &rows {
@@ -431,10 +448,7 @@ pub fn tracks(app: &Rc<App>) {
         if used != 0 && used & (1 << settings.mixer.default) == 0 {
             settings.mixer.default = used.trailing_zeros() as usize;
         }
-        *app.settings.borrow_mut() = settings;
-        app.ui.tracks.set_selected(3);
-        app.persist();
-        app.render();
+        (app.apply)(settings, true);
         if let Some(win) = dialog.upgrade() {
             win.close()
         }

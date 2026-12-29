@@ -78,15 +78,15 @@ fn menu(app: &App) -> glib::Variant {
     (app.revision.get(), (0i32, root, items)).to_variant()
 }
 
-pub fn changed(app: &App) {
-    if !app.ui.hide.is_visible() {
+pub fn changed(ui: &crate::layout::Layout, revision: &std::cell::Cell<u32>) {
+    if !ui.hide.is_visible() {
         return;
     }
-    let Some(c) = app.ui.win.application().and_then(|a| a.dbus_connection()) else {
+    let Some(c) = ui.win.application().and_then(|a| a.dbus_connection()) else {
         return;
     };
-    let n = app.revision.get().wrapping_add(1);
-    app.revision.set(n);
+    let n = revision.get().wrapping_add(1);
+    revision.set(n);
     let _ = c.emit_signal(
         None,
         MENU,
@@ -211,7 +211,7 @@ pub fn register(app: &Rc<App>) -> Result<()> {
     let weak = Rc::downgrade(app);
     app.ui.win.connect_visible_notify(move |_| {
         if let Some(a) = weak.upgrade() {
-            changed(&a)
+            changed(&a.ui, &a.revision)
         }
     });
     Ok(())

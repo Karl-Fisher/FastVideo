@@ -10,7 +10,7 @@ use std::{
 };
 
 struct Feed {
-    child: Child,
+    child: Option<Child>,
     _backing: Option<x11rb::rust_connection::RustConnection>,
     frames: Receiver<Vec<u8>>,
     w: i32,
@@ -19,21 +19,52 @@ struct Feed {
 
 impl Drop for Feed {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        if let Some(child) = self.child.as_mut() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
     }
 }
 
 impl Feed {
+    fn next(&self) -> Result<gdk::MemoryTexture, TryRecvError> {
+        let frame = self.frames.try_recv()?;
+        Ok(gdk::MemoryTexture::new(
+            self.w,
+            self.h,
+            gdk::MemoryFormat::R8g8b8a8,
+            &glib::Bytes::from_owned(frame),
+            self.w as usize * 4,
+        ))
+    }
     fn new(id: Option<u32>, low: bool, hide: bool) -> Result<Self> {
         let (w, h) = system::size(id)?;
         ensure!(w > 0 && h > 0 && id != Some(0), "X11");
+        let original = (w, h);
         let scale = ((if low { 480. } else { 800. }) / f64::from(w))
             .min(500. / f64::from(h))
             .min(1.);
         let w = (f64::from(w) * scale).round().max(1.) as i32;
         let h = (f64::from(h) * scale).round().max(1.) as i32;
         let backing = id.and_then(|id| system::backing(id).ok());
+        let (tx, frames) = mpsc::sync_channel(0);
+        if let Ok(capture) = crate::xpreview::Capture::open(id, original, w as u16, h as u16, hide)
+        {
+            thread::spawn(move || {
+                while let Ok(frame) = capture.frame() {
+                    if tx.send(frame).is_err() {
+                        break;
+                    }
+                }
+            });
+            return Ok(Self {
+                child: None,
+                _backing: backing,
+                frames,
+                w,
+                h,
+            });
+        }
         let mut cmd = encoder::ffmpeg();
         cmd.args([
             "-nostdin",
@@ -72,7 +103,7 @@ impl Feed {
             .stderr(Stdio::null())
             .spawn()?;
         let mut pipe = child.stdout.take().unwrap();
-        let (tx, frames) = mpsc::sync_channel(1);
+
         thread::spawn(move || {
             loop {
                 let mut frame = vec![0; (w * h * 4) as usize];
@@ -82,7 +113,7 @@ impl Feed {
             }
         });
         Ok(Self {
-            child,
+            child: Some(child),
             frames,
             w,
             h,
@@ -167,17 +198,10 @@ impl Preview {
         let msg = self.message.clone();
         let timer_handle = self.timer.clone();
         let timer = glib::timeout_add_local(
-            Duration::from_millis(if low { 220 } else { 70 }),
+            Duration::from_millis(if low { 250 } else { 83 }),
             move || {
-                match feed.frames.try_recv() {
-                    Ok(frame) => {
-                        let texture = gdk::MemoryTexture::new(
-                            feed.w,
-                            feed.h,
-                            gdk::MemoryFormat::R8g8b8a8,
-                            &glib::Bytes::from_owned(frame),
-                            feed.w as usize * 4,
-                        );
+                match feed.next() {
+                    Ok(texture) => {
                         pic.set_paintable(Some(&texture));
                         msg.set_visible(false);
                     }

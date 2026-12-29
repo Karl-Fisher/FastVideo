@@ -11,13 +11,15 @@ pub struct Settings {
     #[cfg(windows)]
     #[serde(skip)]
     pub retain_replay: bool,
+    #[cfg(unix)]
+    pub replay_storage: u32,
     pub hide_pointer: bool,
     pub low_preview: bool,
     pub english: bool,
     pub dark: bool,
     pub tracks: u32,
-    pub mixer: crate::audio::Mixer,
-    pub mic_fx: crate::audio::Mic,
+    pub mixer: Mixer,
+    pub mic_fx: Mic,
     pub video_codec: u32,
     #[serde(skip)]
     pub apps: Vec<String>,
@@ -61,5 +63,43 @@ impl Settings {
             .div_ceil(1_000_000)
             .clamp(4, 24) as u32;
         self.low_preview = !hardware || cores <= 8;
+    }
+}
+
+use std::collections::BTreeMap;
+#[derive(Default, Serialize, Deserialize, Clone)]
+#[serde(default)]
+pub struct Mic {
+    pub gain: i32,
+    pub sync: i32,
+    pub mono: bool,
+    pub rumble: bool,
+    pub denoise: bool,
+    pub gate: bool,
+    pub threshold: i32,
+    pub compressor: bool,
+    pub limiter: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(default)]
+pub struct Mixer {
+    pub normalize_system: bool,
+    pub masks: BTreeMap<String, u8>,
+    pub levels: BTreeMap<String, i32>,
+    pub labels: [String; 6],
+    pub rates: [u32; 6],
+    pub default: usize,
+}
+impl Default for Mixer {
+    fn default() -> Self {
+        Self {
+            normalize_system: true,
+            masks: BTreeMap::new(),
+            levels: BTreeMap::new(),
+            labels: Default::default(),
+            rates: [160; 6],
+            default: 0,
+        }
     }
 }

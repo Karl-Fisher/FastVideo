@@ -1,23 +1,9 @@
+pub use crate::system::Mic;
 use crate::system::Settings;
-use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::process::Command;
 
 #[cfg(unix)]
 pub const RATES: [u32; 6] = [96, 128, 160, 192, 256, 320];
-
-#[derive(Default, Serialize, Deserialize, Clone)]
-#[serde(default)]
-pub struct Mic {
-    pub gain: i32,
-    pub sync: i32,
-    pub mono: bool,
-    pub rumble: bool,
-    pub denoise: bool,
-    pub gate: bool,
-    pub threshold: i32,
-    pub compressor: bool,
-    pub limiter: bool,
-}
 
 impl Mic {
     pub fn filters(&self) -> String {
@@ -60,28 +46,6 @@ impl Mic {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone)]
-#[serde(default)]
-pub struct Mixer {
-    pub normalize_system: bool,
-    pub masks: BTreeMap<String, u8>,
-    pub levels: BTreeMap<String, i32>,
-    pub labels: [String; 6],
-    pub rates: [u32; 6],
-    pub default: usize,
-}
-impl Default for Mixer {
-    fn default() -> Self {
-        Self {
-            normalize_system: true,
-            masks: BTreeMap::new(),
-            levels: BTreeMap::new(),
-            labels: Default::default(),
-            rates: [160; 6],
-            default: 0,
-        }
-    }
-}
 #[derive(Clone)]
 pub struct Source {
     pub id: String,
@@ -298,7 +262,18 @@ pub fn apply(c: &mut std::process::Command, s: &Settings) {
             &format!("{}k", track.rate),
         ]);
     }
-    crate::encoder::metadata(c, &tracks.into_iter().map(|t| t.label).collect::<Vec<_>>());
+    metadata(c, &tracks.into_iter().map(|t| t.label).collect::<Vec<_>>());
+}
+
+pub fn metadata(c: &mut Command, names: &[String]) {
+    for (i, name) in names.iter().enumerate() {
+        c.args([
+            format!("-metadata:s:a:{i}").as_str(),
+            &format!("handler_name={name}"),
+            &format!("-disposition:a:{i}"),
+            if i == 0 { "default" } else { "0" },
+        ]);
+    }
 }
 
 #[cfg(test)]
@@ -321,7 +296,7 @@ mod tests {
         settings.mixer.default = 0;
         for enabled in [true, false] {
             settings.mixer.normalize_system = enabled;
-            let mut cmd = crate::encoder::ffmpeg();
+            let mut cmd = Command::new("ffmpeg");
             for signal in [
                 "color=s=32x32:d=2",
                 "sine=f=340:d=2,volume=0.03",
@@ -341,7 +316,10 @@ mod tests {
             );
             for i in 0..3 {
                 use std::io::Write;
-                let mut decoder = crate::encoder::ffmpeg();
+                let mut decoder = Command::new("ffmpeg");
+                decoder
+                    .stdin(std::process::Stdio::piped())
+                    .stderr(std::process::Stdio::piped());
                 let mut child = decoder
                     .args([
                         "-i",
@@ -374,8 +352,8 @@ mod tests {
                     assert!(pcm.stdout.len().abs_diff(32000) < 1600);
                     let amplitude = |hz: f64| {
                         let (mut x, mut y) = (0., 0.);
-                        for (n, bytes) in pcm.stdout.chunks_exact(2).enumerate() {
-                            let a = i16::from_le_bytes([bytes[0], bytes[1]]) as f64;
+                        for (n, bytes) in pcm.stdout.as_chunks::<2>().0.iter().enumerate() {
+                            let a = i16::from_le_bytes(*bytes) as f64;
                             let (sin, cos) =
                                 (std::f64::consts::TAU * hz * n as f64 / 8000.).sin_cos();
                             x += a * cos;

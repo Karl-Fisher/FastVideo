@@ -27,38 +27,11 @@ fn toolbar_button(name: &str) -> Button {
         .build()
 }
 
-fn mark() -> gtk::DrawingArea {
-    let mark = gtk::DrawingArea::builder()
-        .content_width(26)
-        .content_height(26)
-        .valign(Align::Center)
-        .build();
-    mark.set_draw_func(|_, c, w, h| {
-        let _ = c.save();
-        c.translate(w as f64 / 2., h as f64 / 2.);
-        c.set_line_width(2.6);
-        c.set_line_cap(gtk::cairo::LineCap::Round);
-        c.set_source_rgb(0.31, 0.28, 0.79);
-        for _ in 0..4 {
-            c.move_to(-4.5, -10.);
-            c.line_to(-6.5, -10.);
-            c.arc(
-                -6.5,
-                -6.5,
-                3.5,
-                std::f64::consts::PI,
-                std::f64::consts::PI * 1.5,
-            );
-            c.move_to(-10., -6.5);
-            c.line_to(-10., -4.5);
-            let _ = c.stroke();
-            c.rotate(std::f64::consts::FRAC_PI_2);
-        }
-        c.set_source_rgb(0.92, 0.24, 0.34);
-        c.arc(0., 0., 5.3, 0., std::f64::consts::TAU);
-        let _ = c.fill();
-        let _ = c.restore();
-    });
+fn mark() -> Image {
+    let svg = gtk::glib::Bytes::from_static(include_bytes!("../assets/fastvideo.svg"));
+    let icon = gtk::gio::BytesIcon::new(&svg);
+    let mark = Image::from_gicon(&icon);
+    mark.set_pixel_size(26);
     mark
 }
 
@@ -129,6 +102,7 @@ pub struct Layout {
     pub app_label: Label,
     pub bitrate: gtk::SpinButton,
     pub prefs: [Label; 5],
+    pub storage: DropDown,
     pub minutes: gtk::SpinButton,
     pub auto: Button,
     pub hide_pointer: gtk::CheckButton,
@@ -158,6 +132,7 @@ impl Layout {
         let win = gtk::ApplicationWindow::builder()
             .application(app)
             .title("FastVideo")
+            .icon_name("io.github.fastvideo.FastVideo")
             .default_width(992)
             .default_height(495)
             .resizable(true)
@@ -227,6 +202,8 @@ impl Layout {
         duration.append(&prefs[3]);
         duration.append(&minutes);
         preferences.append(&duration);
+        let storage = dropdown();
+        preferences.append(&storage);
         let hide_pointer = gtk::CheckButton::new();
         let low_preview = gtk::CheckButton::new();
         preferences.append(&hide_pointer);
@@ -403,6 +380,7 @@ impl Layout {
             app_label,
             bitrate,
             prefs,
+            storage,
             minutes,
             auto,
             hide_pointer,

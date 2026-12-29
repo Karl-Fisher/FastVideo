@@ -1,4 +1,4 @@
-# FastVideo 0.4.0
+# FastVideo 0.4.1
 
 FastVideo записывает рабочий стол или окно в Linux (X11 и Wayland) в MP4 с видео H.264, HEVC, VP9 или AV1 и звуком AAC 48 кГц. Интерфейс написан на Rust с GTK 4. Для захвата и кодирования используется установленный FFmpeg.
 
@@ -61,9 +61,19 @@ FastVideo записывает рабочий стол или окно в Linux 
 
 - В меню настроек под выбором частоты кадров можно указать кодек. Автоматический режим проверяет аппаратное кодирование через VA-API или NVENC. Если подходящий кодировщик не найден, используется программный для выбранного формата. Доступен и принудительный режим «Только процессор».
 - H.264 (x264) подходит для большинства плееров. HEVC (x265) требует поддержки H.265 в плеере. VP9 (libvpx) и AV1 (SVT-AV1) при программном кодировании могут заметно нагружать процессор, особенно в режиме 60 FPS. При пропуске кадров выберите H.264 или HEVC с аппаратным ускорением.
-- Кольцевой буфер хранит от 1 до 10 минут сжатого потока в памяти. При 6 Мбит/с за 5 минут это примерно 225 МБ видеоданных плюс аудио и служебные данные. При повышении битрейта растут требования к памяти. Фрагменты переносятся в MP4 без повторного кодирования. Границы клипа округляются до группы кадров, обычно около одной секунды.
+- Когда повтор выключен, буфер не создаётся. При включении он хранит от 1 до 10 минут сжатого потока. При 6 Мбит/с за 5 минут это примерно 225 МБ видеоданных плюс аудио и служебные данные. При повышении битрейта растут требования к памяти. Фрагменты переносятся в MP4 без повторного кодирования. Границы клипа округляются до группы кадров, обычно около одной секунды.
 - Предпросмотр работает при видимом окне с частотой до 12 кадров/с и не сохраняется на диск. В трее предпросмотр отключается, запись и повтор продолжают работать. В режиме «Весь экран» записываются все мониторы одного рабочего стола X11 и все видимые окна, включая FastVideo.
 - При записи отдельного окна не сворачивайте и не уменьшайте его. Наличие изображения при перекрытии зависит от X Composite и оконного менеджера. При записи HEVC используется тег hev1 для сохранения параметров кодировщика внутри потока. Повторы сначала записываются с расширением .part, затем публикуются как готовые MP4.
+
+### Хранение повторов в Linux
+
+В меню с шестерёнкой выберите режим буфера до запуска повтора.
+
+- **ОЗУ** включён по умолчанию. Запись на диск начинается при сохранении.
+- **64 МиБ + диск** оставляет в памяти до 64 МиБ последних сжатых фрагментов, более ранние переносит на диск. Это лимит видеобуфера, процессу нужна дополнительная память для захвата и экспорта.
+- **Диск** записывает фрагменты сразу в безымянные временные файлы в папке записей. Загруженные страницы могут оставаться в системном файловом кеше. Оба дисковых режима увеличивают объём записи на накопитель и требуют файловую систему с O_TMPFILE. Место освобождается при вытеснении фрагментов или остановке повтора после завершения экспорта.
+
+На X11 предпросмотр использует XRender для масштабирования. Если создать источник XRender не удаётся, применяется FFmpeg.
 
 ### Wayland
 
@@ -96,4 +106,4 @@ Choose the entire X11 desktop or a visible window. The live preview updates auto
 
 Choose your microphone, playback device or active PipeWire apps. Selecting an app switches off system audio to prevent duplication. **Separate tracks** allows you to re-enable system audio explicitly. **Mix + tracks** produces a default mix and a separate named track for each source. All tracks are stored inside the same MP4. Use the tools button beside **Tracks** to assign each source to any of six tracks. Set levels, track names, individual AAC bitrates and the default playback track. Empty tracks are skipped. The button next to **Microphone** opens gain, offset, mono, high-pass, noise suppression, gate, compressor and limiter controls.
 
-On Wayland, approve the screen or window in the system portal when capture starts. Shortcuts require focus on Wayland. The gear menu changes codec (H.264, HEVC, VP9 or AV1), bitrate, encoder, frame rate, shortcuts and destination. CPU encoding can be demanding for VP9 and AV1.
+On Wayland, approve the screen or window in the system portal when capture starts. Shortcuts require focus on Wayland. Linux replay storage supports RAM, a 64 MiB rolling memory cache with older fragments on disk, or disk only. Both disk modes use anonymous temporary files in the recording directory. The gear menu changes codec (H.264, HEVC, VP9 or AV1), bitrate, encoder, frame rate, shortcuts and destination. CPU encoding can be demanding for VP9 and AV1.

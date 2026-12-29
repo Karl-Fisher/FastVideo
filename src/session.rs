@@ -12,12 +12,26 @@ use std::{
 };
 
 pub struct Session {
-    pub actions: Sender<Action>,
-    pub events: Receiver<Event>,
+    actions: Sender<Action>,
+    events: Receiver<Event>,
     worker: Option<JoinHandle<()>>,
 }
 
 impl Session {
+    pub fn send(&self, action: Action) -> Result<()> {
+        Ok(self.actions.send(action)?)
+    }
+    pub fn pending(&self) -> Vec<Event> {
+        self.events.try_iter().collect()
+    }
+    #[cfg(test)]
+    pub fn next_timeout(&self, timeout: Duration) -> Result<Event> {
+        Ok(self.events.recv_timeout(timeout)?)
+    }
+    #[cfg(test)]
+    pub fn wait(&self) -> Result<Event> {
+        Ok(self.events.recv_timeout(Duration::from_secs(12))?)
+    }
     pub fn spawn(settings: Settings, window: Option<u32>, buffer: bool) -> Self {
         let (actions, rx) = mpsc::channel();
         let (tx, events) = mpsc::channel();
@@ -73,15 +87,15 @@ fn run(
     let mut process = Process::spawn(&mut cmd)?;
     let (channel, requests) = mpsc::channel();
     let codec = settings.video_codec;
-    let reader = process.child.stdout.take().map(|input| {
+    let reader = process.output().map(|input| {
         let send = tx.clone();
         thread::spawn(move || replay::stream(input, settings, requests, send))
     });
     let _ = tx.send(Event::Ready(encoder.name(codec)));
     let mut stopping = None;
-    while process.child.try_wait()?.is_none() {
+    while process.running()? {
         if !taps.alive() && stopping.is_none() {
-            let _ = process.child.kill();
+            process.terminate();
             let _ = process.finish();
             if let Some(h) = reader {
                 let _ = h.join();
@@ -90,7 +104,7 @@ fn run(
         }
         if let Some(start) = stopping {
             if Instant::now().duration_since(start) > Duration::from_secs(5) {
-                let _ = process.child.kill();
+                process.terminate();
                 break;
             }
             thread::sleep(Duration::from_millis(40));
@@ -105,7 +119,7 @@ fn run(
             stopping = Some(Instant::now());
             if portal.is_some() {
                 portal.take();
-            } else if let Some(mut pipe) = process.child.stdin.take() {
+            } else if let Some(mut pipe) = process.input() {
                 let _ = pipe.write_all(b"q\n");
             }
         } else {
@@ -151,14 +165,14 @@ fn portal_replay() -> Result<()> {
     );
     let mut frames = 0;
     let mut saved = false;
-    let deadline = Instant::now() + Duration::from_secs(30);
-    loop {
-        match session
-            .events
-            .recv_timeout(deadline.saturating_duration_since(Instant::now()))?
-        {
-            Event::Preview(_) => frames += 1,
-            Event::Seconds(3) => session.actions.send(Action::Save)?,
+    for _ in 0..180 {
+        match session.wait()? {
+            Event::Preview(latest) => {
+                if latest.lock().unwrap().take().is_some() {
+                    frames += 1
+                }
+            }
+            Event::Seconds(3) => session.send(Action::Save)?,
             Event::Clip(result) => {
                 let path = result?;
                 let output = std::process::Command::new("ffmpeg")
@@ -169,7 +183,7 @@ fn portal_replay() -> Result<()> {
                 std::fs::remove_file(path)?;
                 anyhow::ensure!(output.status.success());
                 saved = true;
-                session.actions.send(Action::Quit)?;
+                session.send(Action::Quit)?;
             }
             Event::Done(result) => {
                 result?;

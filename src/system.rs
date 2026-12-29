@@ -22,7 +22,7 @@ impl Settings {
             .join("fastvideo/settings.json")
     }
 
-    pub fn load() -> Self {
+    pub fn load(defaults: impl FnOnce(&mut Self)) -> Self {
         let mut settings: Self = fs::read(Self::path())
             .or_else(|_| {
                 fs::read(
@@ -44,7 +44,7 @@ impl Settings {
                     save_key: save_key(),
                     ..Self::default()
                 };
-                optimize(&mut s);
+                defaults(&mut s);
                 s
             });
         settings.bitrate = settings.bitrate.clamp(2, 24);
@@ -125,20 +125,6 @@ fn atom(conn: &RustConnection, name: &str) -> Result<Atom> {
 
 pub fn wayland() -> bool {
     env::var_os("WAYLAND_DISPLAY").is_some() && env::var("GDK_BACKEND").as_deref() != Ok("x11")
-}
-pub fn optimize(s: &mut Settings) {
-    let size = size(None).unwrap_or((1920, 1080));
-    let probe = Settings {
-        bitrate: 8,
-        ..Default::default()
-    };
-    s.optimize(
-        size,
-        !matches!(
-            crate::encoder::Encoder::best(&probe, size),
-            crate::encoder::Encoder::Cpu
-        ),
-    );
 }
 pub fn windows() -> Result<Vec<(u32, String)>> {
     if wayland() {
