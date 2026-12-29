@@ -3,16 +3,16 @@
   <h1>FastVideo</h1>
   <p>Record a window, capture your desktop, or save the last ten minutes.</p>
   <p><strong>Linux x86_64</strong> · X11 &amp; Wayland · Rust &amp; GTK 4</p>
-  <p><a href="https://github.com/Karl-Fisher/FastVideo/releases/tag/v0.4.3"><strong>Download v0.4.3</strong></a> &nbsp; · &nbsp; <a href="#quick-start">Install</a> &nbsp; · &nbsp; <a href="README.ru.md">Русский</a> &nbsp; · &nbsp; <a href="windows/README.md">Windows beta</a></p>
+  <p><a href="https://github.com/Karl-Fisher/FastVideo/releases/tag/v1.0.0"><strong>Download v1.0.0</strong></a> &nbsp; · &nbsp; <a href="#quick-start">Install</a> &nbsp; · &nbsp; <a href="README.ru.md">Русский</a> &nbsp; · &nbsp; <a href="windows/README.md">Windows beta</a></p>
   <img src="docs/fastvideo-en.png" alt="FastVideo showing a live preview, audio sources and instant replay" width="900">
 </div>
 
 ## Quick start
 
-[Download the Linux installer](https://github.com/Karl-Fisher/FastVideo/releases/download/v0.4.3/FastVideo-0.4.3-Linux-x86_64.tar.gz) in your browser. Open a terminal in your downloads folder and run
+[Download the Linux installer](https://github.com/Karl-Fisher/FastVideo/releases/download/v1.0.0/FastVideo-1.0.0-Linux-x86_64.tar.gz) in your browser. Open a terminal in your downloads folder and run
 
 ```bash
-tar -xzf FastVideo-0.4.3-Linux-x86_64.tar.gz && ./FastVideo-0.4.3-Linux-x86_64/install-linux.sh
+tar -xzf FastVideo-1.0.0-Linux-x86_64.tar.gz && ./FastVideo-1.0.0-Linux-x86_64/install-linux.sh
 ```
 
 The archive includes all three native packages. The [installer](packaging/install-linux.sh) picks the one for your distribution, verifies its checksum and asks for sudo to run the package manager. No compiler or GitHub command-line tools are needed. While this repository is private, sign in to GitHub in your browser to download the archive.
@@ -34,14 +34,14 @@ The archive includes all three native packages. The [installer](packaging/instal
 
 ## Install
 
-Choose a package from [Releases](https://github.com/Karl-Fisher/FastVideo/releases/tag/v0.4.3). Run the matching command in your download folder.
+Choose a package from [Releases](https://github.com/Karl-Fisher/FastVideo/releases/tag/v1.0.0). Run the matching command in your download folder.
 
 | Distribution | Install or run |
 | --- | --- |
-| Arch Linux · CachyOS | `sudo pacman -U ./fastvideo-0.4.3-1-x86_64.pkg.tar.zst` |
-| Ubuntu 24.04+ · Debian 13+ · Linux Mint 22+ | `sudo apt install ./fastvideo_0.4.3-1_amd64.deb` |
-| Fedora | `sudo dnf install ./fastvideo-0.4.3-1.x86_64.rpm` |
-| AppImage | `chmod +x FastVideo-0.4.3-x86_64.AppImage && ./FastVideo-0.4.3-x86_64.AppImage` |
+| Arch Linux · CachyOS | `sudo pacman -U ./fastvideo-1.0.0-1-x86_64.pkg.tar.zst` |
+| Ubuntu 24.04+ · Debian 13+ · Linux Mint 22+ | `sudo apt install ./fastvideo_1.0.0-1_amd64.deb` |
+| Fedora | `sudo dnf install ./fastvideo-1.0.0-1.x86_64.rpm` |
+| AppImage | `chmod +x FastVideo-1.0.0-x86_64.AppImage && ./FastVideo-1.0.0-x86_64.AppImage` |
 
 ### Requirements
 

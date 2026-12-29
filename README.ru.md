@@ -1,13 +1,13 @@
-# FastVideo 0.4.3
+# FastVideo 1.0.0
 
-[English](README.md) · [Скачать сборки](https://github.com/Karl-Fisher/FastVideo/releases/tag/v0.4.3)
+[English](README.md) · [Скачать сборки](https://github.com/Karl-Fisher/FastVideo/releases/tag/v1.0.0)
 
 ## Быстрый старт
 
-[Скачайте архив для Linux](https://github.com/Karl-Fisher/FastVideo/releases/download/v0.4.3/FastVideo-0.4.3-Linux-x86_64.tar.gz) через браузер. Откройте терминал в папке загрузок и выполните команду
+[Скачайте архив для Linux](https://github.com/Karl-Fisher/FastVideo/releases/download/v1.0.0/FastVideo-1.0.0-Linux-x86_64.tar.gz) через браузер. Откройте терминал в папке загрузок и выполните команду
 
 ```bash
-tar -xzf FastVideo-0.4.3-Linux-x86_64.tar.gz && ./FastVideo-0.4.3-Linux-x86_64/install-linux.sh
+tar -xzf FastVideo-1.0.0-Linux-x86_64.tar.gz && ./FastVideo-1.0.0-Linux-x86_64/install-linux.sh
 ```
 
 В архиве есть все три пакета. Установщик определит дистрибутив, проверит контрольную сумму пакета и запросит права администратора для установки. Пока проект закрыт, для скачивания нужен вход в GitHub через браузер.
