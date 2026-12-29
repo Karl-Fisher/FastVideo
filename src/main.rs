@@ -1,6 +1,7 @@
 mod apps;
 mod audio;
 mod encoder;
+mod help;
 mod layout;
 mod mixer;
 mod portal;
@@ -219,17 +220,11 @@ impl App {
         let ui = &self.ui;
         self.updating.set(true);
         ui.lang.set_label(self.tr("EN", "RU"));
-        ui.lang
-            .set_tooltip_text(Some(self.tr("English", "Русский")));
-        ui.folder.set_tooltip_text(Some(
-            self.tr("Открыть папку записей", "Open recordings folder"),
-        ));
+        self.explain_settings();
         ui.options
             .set_tooltip_text(Some(self.tr("Настройки", "Settings")));
         ui.location
             .set_label(self.tr("Выбрать папку…", "Choose folder…"));
-        ui.location
-            .set_tooltip_text(Some(&self.settings.borrow().folder.to_string_lossy()));
         ui.refresh.set_tooltip_text(Some(
             self.tr("Обновить окна и устройства", "Refresh windows and devices"),
         ));
@@ -242,14 +237,7 @@ impl App {
         ui.fps.set_selected(s.smooth as u32);
         ui.fields[3].set_label(self.tr("Приложения", "App audio"));
         ui.fields[4].set_label(self.tr("Дорожки", "Tracks"));
-        ui.mic_settings
-            .set_tooltip_text(Some(self.tr("Обработка микрофона", "Microphone settings")));
-        ui.track_settings.set_tooltip_text(Some(
-            self.tr("Микшер и распределение дорожек", "Mixer and track routing"),
-        ));
         ui.video_codec.set_selected(s.video_codec);
-        ui.video_codec
-            .set_tooltip_text(Some(self.tr("Видеокодек", "Video codec")));
         ui.hide
             .set_tooltip_text(Some(self.tr("Свернуть в трей", "Hide in tray")));
         ui.auto
@@ -265,10 +253,6 @@ impl App {
             ],
             s.replay_storage.min(2) as usize,
         );
-        ui.storage.set_tooltip_text(Some(self.tr(
-            "Временные файлы в папке записей удаляются автоматически.",
-            "Temporary files in the recording folder are removed automatically.",
-        )));
         ui.minutes.set_value(s.minutes() as f64);
         ui.hide_pointer
             .set_label(Some(self.tr("Скрывать указатель", "Hide pointer")));
@@ -331,9 +315,15 @@ impl App {
             "weather-clear-night-symbolic"
         });
         ui.theme.set_tooltip_text(Some(if dark {
-            self.tr("Светлая тема", "Light theme")
+            self.tr(
+                "Включить светлую тему FastVideo",
+                "Switch FastVideo to the light theme",
+            )
         } else {
-            self.tr("Тёмная тема", "Dark theme")
+            self.tr(
+                "Включить тёмную тему FastVideo",
+                "Switch FastVideo to the dark theme",
+            )
         }));
 
         let app_text = if s.apps.is_empty() {
@@ -342,11 +332,12 @@ impl App {
             s.apps.join(", ")
         };
         ui.app_label.set_label(&app_text);
-        ui.apps.set_tooltip_text(Some(&app_text));
+        ui.app_label
+            .set_tooltip_text((!s.apps.is_empty()).then_some(app_text.as_str()));
         ui.system
             .set_sensitive(s.apps.is_empty() || matches!(s.tracks, 1 | 3));
         ui.keys.set_label(&s.save_key.replace('+', " + "));
-        ui.record
+        ui.record_text
             .set_tooltip_text((!s.record_key.is_empty()).then_some(s.record_key.as_str()));
         let valid = ui.screen.selected() != gtk::INVALID_LIST_POSITION;
         let ready = state.encoder.is_some();
@@ -651,7 +642,10 @@ impl App {
                 .xalign(0.)
                 .build();
             check.set_child(Some(&text));
-            check.set_tooltip_text(Some(&app));
+            check.set_tooltip_text(Some(&format!(
+                "{} · {app}",
+                self.tr("Записывать звук приложения", "Record audio from")
+            )));
             check.set_active(selected.contains(&app));
             let weak = Rc::downgrade(self);
             check.connect_toggled(move |check| {
@@ -907,9 +901,7 @@ impl App {
                 if let Some(path) = result.ok().and_then(|file| file.path()) {
                     this.settings.borrow_mut().folder = path.clone();
                     this.persist();
-                    this.ui
-                        .location
-                        .set_tooltip_text(Some(&path.to_string_lossy()));
+                    this.folder_hint();
                     this.notice("", false);
                     this.render();
                 }
@@ -1063,7 +1055,8 @@ mod tests {
             .build();
         application.register(None::<&gio::Cancellable>)?;
         let out = std::env::temp_dir().join(format!("fastvideo-smoke-{}", std::process::id()));
-        let settings = Settings::load(encoder::optimize);
+        let mut settings = Settings::load(encoder::optimize);
+        settings.english = false;
         let ui = Layout::new(&application);
         let controller = Rc::new(App {
             editing: Cell::new(false),
@@ -1086,6 +1079,34 @@ mod tests {
         controller.ui.win.present();
         painted(&controller.ui.win);
         snapshot(&controller.ui.win, "ru.png");
+        let ui = &controller.ui;
+        let hints = || {
+            let controls: [&gtk::Widget; 21] = [
+                ui.screen.as_ref(),
+                ui.system.as_ref(),
+                ui.mic.as_ref(),
+                ui.apps.as_ref(),
+                ui.tracks.as_ref(),
+                ui.replay.as_ref(),
+                ui.fps.as_ref(),
+                ui.codec.as_ref(),
+                ui.video_codec.as_ref(),
+                ui.bitrate.as_ref(),
+                ui.minutes.as_ref(),
+                ui.storage.as_ref(),
+                ui.hide_pointer.as_ref(),
+                ui.low_preview.as_ref(),
+                ui.rec_key.as_ref(),
+                ui.save_key.as_ref(),
+                ui.auto.as_ref(),
+                ui.lang.as_ref(),
+                ui.theme.as_ref(),
+                ui.location.as_ref(),
+                ui.save.as_ref(),
+            ];
+            controls.map(|widget| widget.tooltip_text().unwrap_or_default())
+        };
+        let russian = hints();
         controller.settings.borrow_mut().english = true;
         controller.settings.borrow_mut().dark = false;
         controller.translate();
@@ -1093,6 +1114,12 @@ mod tests {
         controller.render();
         painted(&controller.ui.win);
         snapshot(&controller.ui.win, "en.png");
+        for (ru, en) in russian.iter().zip(hints()) {
+            ensure!(
+                !ru.is_empty() && !en.is_empty() && ru != &en,
+                "Missing translation for {ru}"
+            );
+        }
         let ids = Command::new("xdotool")
             .args(["search", "--onlyvisible", "--name", &format!("^{name}$")])
             .output()?;

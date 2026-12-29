@@ -5,6 +5,8 @@ mod audio;
 mod capture;
 #[path = "../../src/encoder.rs"]
 mod encoder;
+#[path = "../../src/help/hints.rs"]
+mod hints;
 #[path = "../../src/replay.rs"]
 mod replay;
 #[path = "../../src/settings.rs"]
@@ -20,8 +22,15 @@ use system::Settings;
 use windows_sys::Win32::{
     Foundation::*,
     Graphics::Gdi::*,
-    System::LibraryLoader::*,
-    UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
+    System::{LibraryLoader::*, SystemServices::SS_NOTIFY},
+    UI::{
+        Controls::{
+            InitCommonControls, TOOLTIPS_CLASSW, TTF_IDISHWND, TTF_SUBCLASS, TTM_ADDTOOLW,
+            TTM_SETMAXTIPWIDTH, TTS_ALWAYSTIP, TTTOOLINFOW,
+        },
+        Input::KeyboardAndMouse::*,
+        WindowsAndMessaging::*,
+    },
 };
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
@@ -82,7 +91,7 @@ unsafe fn select(h: HWND, i: i32, j: usize) {
     SendMessageW(child(h, i), CB_SETCURSEL, j, 0);
 }
 unsafe fn combo(h: HWND, id: i32, label: &str, y: i32, items: &[String], index: usize) {
-    make(h, 100 + id, "STATIC", label, 18, y + 4, 142, 24, 0);
+    make(h, 100 + id, "STATIC", label, 18, y + 4, 142, 24, SS_NOTIFY);
     let c = make(
         h,
         id,
@@ -100,6 +109,8 @@ unsafe fn combo(h: HWND, id: i32, label: &str, y: i32, items: &[String], index: 
     select(h, id, index.min(items.len() - 1));
 }
 struct App {
+    tooltip: HWND,
+    tip_text: Vec<Vec<u16>>,
     cfg: Settings,
     path: PathBuf,
     targets: Vec<(HWND, String)>,
@@ -145,6 +156,8 @@ impl App {
             });
         cfg.video_codec = cfg.video_codec.min(3);
         let mut a = Self {
+            tooltip: null_mut(),
+            tip_text: Vec::new(),
             cfg,
             path,
             outputs: capture::names(true),
@@ -163,7 +176,62 @@ impl App {
         a.build(h);
         a
     }
-    unsafe fn build(&self, h: HWND) {
+    unsafe fn add_hints(&mut self, h: HWND) {
+        let tips = hints::Hints::new(self.cfg.english);
+        self.tooltip = CreateWindowExW(
+            WS_EX_TOPMOST,
+            TOOLTIPS_CLASSW,
+            null(),
+            WS_POPUP | TTS_ALWAYSTIP,
+            0,
+            0,
+            0,
+            0,
+            h,
+            null_mut(),
+            GetModuleHandleW(null()),
+            null(),
+        );
+        if self.tooltip.is_null() {
+            return;
+        }
+        SendMessageW(self.tooltip, TTM_SETMAXTIPWIDTH, 0, 330);
+        for (id, description) in [
+            (1, tips.source),
+            (2, tips.system),
+            (3, tips.mic),
+            (4, tips.tracks),
+            (5, tips.minutes),
+            (6, tips.codec),
+            (7, tips.fps),
+            (8, tips.bitrate),
+            (10, tips.record),
+            (11, tips.replay),
+            (12, tips.save),
+            (13, tips.auto),
+            (14, tips.language),
+            (15, tips.folder),
+        ] {
+            // Keep each UTF-16 buffer alive until the tooltip window is destroyed.
+            let mut value = wide(description);
+            let mut tool = TTTOOLINFOW {
+                cbSize: size_of::<TTTOOLINFOW>() as u32,
+                uFlags: TTF_IDISHWND | TTF_SUBCLASS,
+                hwnd: h,
+                lpszText: value.as_mut_ptr(),
+                ..Default::default()
+            };
+            for control in [id, id + 100] {
+                let target = child(h, control);
+                if !target.is_null() {
+                    tool.uId = target as usize;
+                    SendMessageW(self.tooltip, TTM_ADDTOOLW, 0, &tool as *const _ as isize);
+                }
+            }
+            self.tip_text.push(value);
+        }
+    }
+    unsafe fn build(&mut self, h: HWND) {
         let t = |r, e| self.tr(r, e);
         let mut targets: Vec<_> = self.targets.iter().map(|x| x.1.clone()).collect();
         targets[0] = t("Весь экран", "Desktop").into();
@@ -259,13 +327,17 @@ impl App {
             h,
             16,
             "STATIC",
-            "Ctrl+Shift+F9   /   Ctrl+Shift+F10",
+            &format!(
+                "Ctrl+Shift+F9   /   Ctrl+Shift+F10\n{}",
+                hints::Hints::new(self.cfg.english).hover
+            ),
             18,
             527,
             490,
             40,
             0,
         );
+        self.add_hints(h);
         self.update(h);
     }
     unsafe fn persist(&mut self, h: HWND) {
@@ -332,6 +404,8 @@ impl App {
             14 => {
                 self.cfg.english = !self.cfg.english;
                 let source = choice(h, 1);
+                DestroyWindow(self.tooltip);
+                self.tip_text.clear();
                 for i in (1..=16).chain(101..=108) {
                     DestroyWindow(child(h, i));
                 }
@@ -491,6 +565,7 @@ unsafe extern "system" fn wnd(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT 
 fn main() {
     unsafe {
         SetProcessDPIAware();
+        InitCommonControls();
         let name = wide("FastVideo");
         let instance = GetModuleHandleW(null());
         let class = WNDCLASSW {

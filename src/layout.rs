@@ -46,6 +46,23 @@ fn dropdown() -> DropDown {
             .xalign(0.)
             .hexpand(true)
             .build();
+        // Preserve the full title of a truncated window or device alongside the hint.
+        l.set_has_tooltip(true);
+        l.connect_query_tooltip(|label, _, _, _, tip| {
+            if !label.layout().is_ellipsized() {
+                return false;
+            }
+            let mut text = label.text().to_string();
+            if let Some(hint) = label
+                .ancestor(DropDown::static_type())
+                .and_then(|d| d.tooltip_text())
+            {
+                text.push('\n');
+                text.push_str(&hint);
+            }
+            tip.set_text(Some(&text));
+            true
+        });
         item.set_child(Some(&l));
     });
     factory.connect_bind(|_, obj| {
@@ -57,7 +74,6 @@ fn dropdown() -> DropDown {
             .string();
         let l = item.child().and_downcast::<Label>().unwrap();
         l.set_label(&text);
-        l.set_tooltip_text(Some(&text));
     });
     d.set_factory(Some(&factory));
     d.set_hexpand(true);
@@ -102,6 +118,7 @@ pub struct Layout {
     pub app_label: Label,
     pub bitrate: gtk::SpinButton,
     pub prefs: [Label; 5],
+    pub hover: Label,
     pub storage: DropDown,
     pub minutes: gtk::SpinButton,
     pub auto: Button,
@@ -180,6 +197,10 @@ impl Layout {
         let location = Button::new();
         let auto = Button::new();
         auto.add_css_class("suggested-action");
+        let hover = label("", "muted");
+        hover.set_wrap(true);
+        hover.set_max_width_chars(38);
+        preferences.append(&hover);
         preferences.append(&auto);
         let video = Row::new(Horizontal, 8);
         video_codec.set_hexpand(true);
@@ -380,6 +401,7 @@ impl Layout {
             app_label,
             bitrate,
             prefs,
+            hover,
             storage,
             minutes,
             auto,
