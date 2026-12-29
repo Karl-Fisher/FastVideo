@@ -71,3 +71,7 @@ cd FastVideo
 ```
 
 This installs FastVideo for the current user. Git needs access to the private repository. To produce Linux packages, run `./packaging/build-linux.sh` with nFPM and appimagetool on PATH. Set `APPIMAGE_RUNTIME` to use a local x86_64 runtime.
+
+## Third-party software
+
+FastVideo uses [FFmpeg](https://ffmpeg.org/) as a separate program to capture and encode audio and video. See [FFmpeg licensing and source code](THIRD_PARTY_NOTICES.md#ffmpeg).

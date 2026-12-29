@@ -128,6 +128,10 @@ cargo test --locked
 
 Тесты используют синтетические видео и звук. Дополнительный тест `cargo test own_x11_window -- --ignored --nocapture` открывает и записывает только собственное тестовое окно без аудио. Для него требуются X11, свободное сочетание клавиш, xdotool и ffprobe.
 
+## Сторонние программы
+
+Для захвата и кодирования звука и видео FastVideo запускает [FFmpeg](https://ffmpeg.org/) как отдельную программу. [Сведения о лицензии и исходном коде FFmpeg](THIRD_PARTY_NOTICES.md#сведения-на-русском).
+
 ## English
 
 Hover over a setting or its label to see what it does. This also works in the microphone settings and track mixer.
