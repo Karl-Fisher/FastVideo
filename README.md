@@ -1,113 +1,68 @@
-# FastVideo 0.4.2
+<div align="center">
+  <img src="assets/fastvideo.svg" width="82" alt="">
+  <h1>FastVideo</h1>
+  <p>Record a window, capture your desktop, or save the last ten minutes.</p>
+  <p><strong>Linux x86_64</strong> · X11 &amp; Wayland · Rust &amp; GTK 4</p>
+  <p><a href="https://github.com/Karl-Fisher/FastVideo/releases/tag/v0.4.3"><strong>Download v0.4.3</strong></a> &nbsp; · &nbsp; <a href="#install">Install</a> &nbsp; · &nbsp; <a href="README.ru.md">Русский</a> &nbsp; · &nbsp; <a href="windows/README.md">Windows beta</a></p>
+  <img src="docs/fastvideo-en.png" alt="FastVideo showing a live preview, audio sources and instant replay" width="900">
+</div>
 
-FastVideo записывает рабочий стол или окно в Linux (X11 и Wayland) в MP4 с видео H.264, HEVC, VP9 или AV1 и звуком AAC 48 кГц. Интерфейс написан на Rust с GTK 4. Для захвата и кодирования используется установленный FFmpeg.
+## What you can record
 
-![FastVideo на русском](docs/fastvideo-ru.png)
+- **One window or a desktop.** Check the live preview before recording on X11. On Wayland, approve the source in the system dialog when capture starts.
+- **The moment you just missed.** Enable instant replay in advance. Keep 1–10 minutes in RAM, on disk, or in a 64 MiB memory buffer with older footage on disk.
+- **Audio you can edit.** Mix your microphone with system audio or individual PipeWire apps. Save up to six AAC tracks in one MP4.
+- **Voice with less background noise.** Adjust gain, timing, noise suppression, gate, compression and peak limiting.
 
-Для Windows x64 есть [отдельная бета-версия](windows/README.md). Ниже описана версия для Linux.
+<details>
+<summary>See the track mixer and microphone settings in Russian</summary>
 
-## Начало работы
+![Track routing](docs/mixer.png)
+![Microphone filters](docs/mic.png)
 
-Наведите указатель на название или значение настройки, чтобы увидеть пояснение. Подсказки есть и в окнах микрофона и микшера. Язык подсказок меняется вместе с языком интерфейса.
+</details>
 
-1. Откройте **FastVideo** из меню или запустите `fastvideo`. В меню с шестерёнкой кнопка с луной или солнцем меняет тему. **EN** и **RU** меняют язык.
-2. Выберите весь экран или видимое окно в списке **Источник**. Кнопка ↻ обновляет список окон и устройств. Встроенный предпросмотр слева автоматически показывает выбранный источник. При захвате всего рабочего стола панель также попадёт в кадр. Чтобы избежать повтора изображения, сверните FastVideo в трей и управляйте записью горячими клавишами.
-3. Выберите звук и режим дорожек. Микрофон изначально выключен.
-4. Нажмите **Начать запись** или **Ctrl + Shift + F9**. Повторное нажатие завершит запись. Кнопка с папкой откроет каталог файлов. Для нового профиля используется подпапка FastVideo в системной папке видео.
-5. Если нужен повтор, заранее включите **Мгновенный повтор**. Нажмите **Ctrl + Shift + F10** в любом окне X11 или кнопку сохранения. Задайте от 1 до 10 минут в настройках. Если накоплено меньше выбранного времени, сохранится доступная часть. Повтор можно оставить включённым и во время обычной записи.
+## Install
 
-Стрелка вниз на верхней панели скрывает FastVideo в системный трей, если панель поддерживает StatusNotifierItem. Левый щелчок по значку показывает или скрывает окно. Средний сохраняет повтор. Правый открывает меню в совместимых панелях. Закрытие основного окна завершает запись и освобождает буфер. При следующем запуске повтор выключен.
+Choose a package from [Releases](https://github.com/Karl-Fisher/FastVideo/releases/tag/v0.4.3). Run the matching command in your download folder.
 
-## Дорожки
+| Distribution | Install or run |
+| --- | --- |
+| Arch Linux · CachyOS | `sudo pacman -U ./fastvideo-0.4.3-1-x86_64.pkg.tar.zst` |
+| Ubuntu 24.04+ · Debian 13+ · Linux Mint 22+ | `sudo apt install ./fastvideo_0.4.3-1_amd64.deb` |
+| Fedora | `sudo dnf install ./fastvideo-0.4.3-1.x86_64.rpm` |
+| AppImage | `chmod +x FastVideo-0.4.3-x86_64.AppImage && ./FastVideo-0.4.3-x86_64.AppImage` |
 
-- **Общий микс** сводит выбранные источники в одну стереодорожку.
-- **Раздельно** сохраняет каждый источник отдельной дорожкой в том же MP4. Плееры обычно воспроизводят только одну дорожку за раз.
-- **Микс + дорожки** делает общий микс дорожкой по умолчанию и добавляет исходные дорожки для монтажа. В готовых режимах одиночный источник записывается один раз.
-- **Свой микшер** позволяет направить каждый источник на выбранные дорожки.
+### Quick install
 
-**Звук системы** берётся со всего выбранного аудиовыхода, даже если записывается только одно окно. В поле **Приложения** можно выбрать несколько программ, которые уже воспроизводят звук через PipeWire. Запустите воспроизведение и откройте список. Потоки с одинаковым именем программы идут на одну дорожку. Выбор аудио независим от выбора окна. Браузер обычно даёт одну дорожку для всех вкладок.
+With GitHub CLI signed in to an account that can access this private repository, run the following command. The installer detects your distribution, checks the package against the release checksum and asks for sudo only for the package manager.
 
-При выборе приложения системный звук выключается, чтобы не было дублирования. В режимах **Раздельно** и **Свой микшер** его можно включить вручную как дополнительную дорожку. Она будет содержать и звук выбранных программ, если они используют этот выход. Микрофон выбирается независимо. Список выбранных приложений действует до закрытия FastVideo. Во время записи новые потоки одноимённого приложения подключаются через PipeWire.
+```bash
+gh release download v0.4.3 -R Karl-Fisher/FastVideo -p install-linux.sh -O fastvideo-install-0.4.3.sh && bash fastvideo-install-0.4.3.sh
+```
 
-В микшере по умолчанию включено **Выравнивать громкость звука системы**. FastVideo усиливает тихий сигнал до ручной регулировки и ограничивает пики перед распределением по дорожкам. Для сохранения исходной динамики отключите выравнивание. Если при старте записи системный звук отсутствует на основной дорожке, FastVideo предупредит об этом.
+[Review the installer](packaging/install-linux.sh) · [SHA-256 checksums](https://github.com/Karl-Fisher/FastVideo/releases/download/v0.4.3/SHA256SUMS)
 
-### Свой микшер
+### Requirements
 
-Нажмите инструмент справа от поля **Дорожки**. В верхней таблице строки соответствуют источникам, а столбцы 1–6 — выходным дорожкам. Отметьте нужные пересечения. Можно поставить несколько отметок в строке или столбце. Снятие всех отметок в одной строке исключает этот источник из записи. Входы выбираются в главной панели. Пустые дорожки пропускаются.
+These x86_64 builds target glibc 2.39+ and GTK 4.12+. The AppImage uses the host GTK, FFmpeg and audio stack. Install FFmpeg with AAC, PulseAudio input, x11grab and a compatible video encoder. For software H.264, check that `ffmpeg -encoders` lists `libx264`. Fedora's default FFmpeg build may lack this encoder.
 
-Например, для записи игры с комментарием выберите игру в разделе **Приложения**, затем включите микрофон. Направьте игру на дорожки 1 и 2, а голос на 1 и 3. Сделайте дорожку 1 основной, чтобы в плеере одновременно звучали игра и голос. В видеоредакторе используйте дорожки 2 и 3 отдельно.
+System audio needs `pactl` and PulseAudio or PipeWire with PulseAudio support. App audio needs PipeWire tools. Wayland also requires a ScreenCast portal for your desktop, Python 3, PyGObject, GStreamer with PipeWire, base and good plugins. Window selection and pointer visibility depend on the portal.
 
-Задайте имена, битрейт AAC от 96 до 320 кбит/с и основную дорожку. Она записывается первой. Для остальных сохраняется порядок номеров. Если основная дорожка пуста, первой станет ближайшая доступная с наименьшим номером. Нажмите **Применить**, чтобы сохранить параметры и включить собственную схему. Громкость входов и битрейты действуют также в готовых режимах, имена и распределение относятся к режиму «Свой микшер».
+## First recording
 
-![Микшер дорожек](docs/mixer.png)
+1. Pick a source and an audio output. The microphone starts off. Hover over a setting for help.
+2. Choose **Mix + tracks** for a ready-to-play mix alongside individual sources. To capture a single app's audio, start playback and select it under **App audio**.
+3. Press **Ctrl + Shift + F9** to start or stop recording. To save an enabled replay, press **Ctrl + Shift + F10**. Shortcuts are global on X11 and require focus on Wayland.
+4. Open the folder icon to find the MP4. Use the gear to change the destination, language, theme or video settings.
 
-## Микрофон
+## Build from source
 
-Кнопка справа от поля **Микрофон** открывает обработку голоса. Для записи выберите устройство в главном окне. Настройки не изменяют системный уровень микрофона.
-
-- Усиление от −30 до +24 дБ совпадает с уровнем входа в микшере.
-- Положительное смещение задерживает голос, отрицательное сдвигает его раньше. Диапазон от −500 до +1000 мс.
-- Моно сводит левый и правый каналы в центр. Срез на 80 Гц уменьшает низкочастотный гул.
-- Подавление шума уменьшает постоянный фон. Гейт приглушает сигнал ниже выбранного порога. Если исчезают тихие слова, уменьшите порог.
-- Компрессор сглаживает перепады громкости. Лимитер ограничивает пики.
-
-Все фильтры применяются ко всем дорожкам с микрофоном. По умолчанию они выключены.
-
-![Обработка голоса](docs/mic.png)
-
-## Настройки и ограничения
-
-Кнопка с шестерёнкой открывает настройки. На первом запуске без сохранённого профиля FastVideo проверяет доступность аппаратного H.264. Учитываются разрешение экрана и число доступных потоков процессора. Профиль выбирает 30 или 60 FPS, битрейт и частоту предпросмотра. Кнопка «Подобрать настройки видео» применяет его заново. Сохранённые профили не меняются при обновлении. Можно отключить указатель и включить экономный предпросмотр (4 FPS на X11 и 3 FPS на Wayland).
-
- Поддерживаются 30 и 60 кадров/с, целевой видеобитрейт 2–24 Мбит/с, автоматический кодировщик или x264, папка сохранения и сочетания с F1–F12. Можно отключить горячие клавиши. Перед сменой параметров захвата остановите запись и повтор. Настройки хранятся в `~/.config/fastvideo/settings.json` или в каталоге XDG_CONFIG_HOME. При первом запуске доступны прежние настройки Framelet, если они были сохранены. Старые записи остаются в прежней папке.
-
-- В меню настроек под выбором частоты кадров можно указать кодек. Автоматический режим проверяет аппаратное кодирование через VA-API или NVENC. Если подходящий кодировщик не найден, используется программный для выбранного формата. Доступен и принудительный режим «Только процессор».
-- H.264 (x264) подходит для большинства плееров. HEVC (x265) требует поддержки H.265 в плеере. VP9 (libvpx) и AV1 (SVT-AV1) при программном кодировании могут заметно нагружать процессор, особенно в режиме 60 FPS. При пропуске кадров выберите H.264 или HEVC с аппаратным ускорением.
-- Когда повтор выключен, буфер не создаётся. При включении он хранит от 1 до 10 минут сжатого потока. При 6 Мбит/с за 5 минут это примерно 225 МБ видеоданных плюс аудио и служебные данные. При повышении битрейта растут требования к памяти. Фрагменты переносятся в MP4 без повторного кодирования. Границы клипа округляются до группы кадров, обычно около одной секунды.
-- Предпросмотр работает при видимом окне с частотой до 12 кадров/с и не сохраняется на диск. В трее предпросмотр отключается, запись и повтор продолжают работать. В режиме «Весь экран» записываются все мониторы одного рабочего стола X11 и все видимые окна, включая FastVideo.
-- При записи отдельного окна не сворачивайте и не уменьшайте его. Наличие изображения при перекрытии зависит от X Composite и оконного менеджера. При записи HEVC используется тег hev1 для сохранения параметров кодировщика внутри потока. Повторы сначала записываются с расширением .part, затем публикуются как готовые MP4.
-
-### Хранение повторов в Linux
-
-В меню с шестерёнкой выберите режим буфера до запуска повтора.
-
-- **ОЗУ** включён по умолчанию. Запись на диск начинается при сохранении.
-- **64 МиБ + диск** оставляет в памяти до 64 МиБ последних сжатых фрагментов, более ранние переносит на диск. Это лимит видеобуфера, процессу нужна дополнительная память для захвата и экспорта.
-- **Диск** записывает фрагменты сразу в безымянные временные файлы в папке записей. Загруженные страницы могут оставаться в системном файловом кеше. Оба дисковых режима увеличивают объём записи на накопитель и требуют файловую систему с O_TMPFILE. Место освобождается при вытеснении фрагментов или остановке повтора после завершения экспорта.
-
-На X11 предпросмотр использует XRender для масштабирования. Если создать источник XRender не удаётся, применяется FFmpeg.
-
-### Wayland
-
-Установите PipeWire, xdg-desktop-portal с реализацией ScreenCast для вашего рабочего окружения, Python 3 с PyGObject, GStreamer (Gst 1.0, pipewiresrc, y4menc, videorate, videoconvert и videoscale). При старте записи или буфера системный диалог запрашивает разрешение и предлагает доступные источники. Поддержка отдельных окон и скрытия курсора зависит от портала. Предпросмотр появляется после разрешения захвата. При автоподборе до открытия портала используется оценка 1920×1080. Сочетания работают при фокусе окна FastVideo. На X11 доступны глобальные сочетания.
-
-## Сборка и тесты
-
-Потребуются Rust с редакцией 2024, Cargo, pkg-config, GTK 4.12+ с X11, FFmpeg с x11grab, pulse, libx264, libx265, libvpx-vp9, libsvtav1 и AAC, pactl и PulseAudio или PipeWire с pipewire-pulse. Для дорожек приложений нужны PipeWire, pw-loopback, pw-dump и pw-link.
+Install current stable Rust, pkg-config, GTK 4 development files and the runtime dependencies above.
 
 ```sh
 cargo build --release --locked
 ./target/release/fastvideo
 ```
 
-Команда `./install.sh` устанавливает программу в `~/.local/bin` и добавляет ярлык для текущего пользователя.
-
-```sh
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test --locked
-```
-
-Тесты используют синтетические видео и звук. Дополнительный тест `cargo test own_x11_window -- --ignored --nocapture` открывает и записывает только собственное тестовое окно без аудио. Для него требуются X11, свободное сочетание клавиш, xdotool и ffprobe.
-
-## English
-
-Hover over a setting or its label to see what it does. This also works in the microphone settings and track mixer.
-
-![FastVideo in English](docs/fastvideo-en.png)
-
-Choose the entire X11 desktop or a visible window. The live preview updates automatically. Hiding FastVideo in the tray suspends preview only. Use **Ctrl + Shift + F9** to start or stop recording. Enable **Instant replay** in advance, then press **Ctrl + Shift + F10** to save the last 1–10 minutes. The down arrow hides the window in a compatible tray. Closing the main window stops capture.
-
-Choose your microphone, playback device or active PipeWire apps. Selecting an app switches off system audio to prevent duplication. **Separate tracks** allows you to re-enable system audio explicitly. **Mix + tracks** produces a default mix and a separate named track for each source. All tracks are stored inside the same MP4. Use the tools button beside **Tracks** to assign each source to any of six tracks. Set levels, track names, individual AAC bitrates and the default playback track. Empty tracks are skipped. The button next to **Microphone** opens gain, offset, mono, high-pass, noise suppression, gate, compressor and limiter controls.
-
-On Wayland, approve the screen or window in the system portal when capture starts. Shortcuts require focus on Wayland. Linux replay storage supports RAM, a 64 MiB rolling memory cache with older fragments on disk, or disk only. Both disk modes use anonymous temporary files in the recording directory. The gear menu changes codec (H.264, HEVC, VP9 or AV1), bitrate, encoder, frame rate, shortcuts and destination. CPU encoding can be demanding for VP9 and AV1.
+Run `./install.sh` for a per-user installation. To produce Linux packages, run `./packaging/build-linux.sh` with nFPM and appimagetool on PATH. Set `APPIMAGE_RUNTIME` to use a local x86_64 runtime.

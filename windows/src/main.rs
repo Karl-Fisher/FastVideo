@@ -141,6 +141,7 @@ impl App {
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_else(|| {
                 let mut s = Settings {
+                    english: true,
                     folder: PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default())
                         .join("Videos/FastVideo"),
                     system: cpal::default_host()

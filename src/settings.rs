@@ -1,5 +1,8 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+fn default_english() -> bool {
+    true
+}
 fn minutes() -> u32 {
     5
 }
@@ -15,6 +18,7 @@ pub struct Settings {
     pub replay_storage: u32,
     pub hide_pointer: bool,
     pub low_preview: bool,
+    #[serde(default = "default_english")]
     pub english: bool,
     pub dark: bool,
     pub tracks: u32,

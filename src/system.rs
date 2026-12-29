@@ -37,6 +37,7 @@ impl Settings {
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_else(|| {
                 let mut s = Self {
+                    english: true,
                     dark: true,
                     system: Some("default".into()),
                     bitrate: default_rate(),

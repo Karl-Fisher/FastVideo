@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=FastVideo
+GenericName=Screen Recorder
+GenericName[ru]=Запись экрана
+Comment=Record a screen or window and save instant replays
+Comment[ru]=Запись экрана, окна и последних 1–10 минут
+Icon=io.github.fastvideo.FastVideo
+Exec=fastvideo
+Categories=AudioVideo;Recorder;Video;
+Keywords=screen;video;record;replay;
+Keywords[ru]=экран;видео;запись;повтор;
+Terminal=false
+StartupNotify=true
