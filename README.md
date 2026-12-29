@@ -3,9 +3,19 @@
   <h1>FastVideo</h1>
   <p>Record a window, capture your desktop, or save the last ten minutes.</p>
   <p><strong>Linux x86_64</strong> · X11 &amp; Wayland · Rust &amp; GTK 4</p>
-  <p><a href="https://github.com/Karl-Fisher/FastVideo/releases/tag/v0.4.3"><strong>Download v0.4.3</strong></a> &nbsp; · &nbsp; <a href="#install">Install</a> &nbsp; · &nbsp; <a href="README.ru.md">Русский</a> &nbsp; · &nbsp; <a href="windows/README.md">Windows beta</a></p>
+  <p><a href="https://github.com/Karl-Fisher/FastVideo/releases/tag/v0.4.3"><strong>Download v0.4.3</strong></a> &nbsp; · &nbsp; <a href="#quick-start">Install</a> &nbsp; · &nbsp; <a href="README.ru.md">Русский</a> &nbsp; · &nbsp; <a href="windows/README.md">Windows beta</a></p>
   <img src="docs/fastvideo-en.png" alt="FastVideo showing a live preview, audio sources and instant replay" width="900">
 </div>
+
+## Quick start
+
+[Download the Linux installer](https://github.com/Karl-Fisher/FastVideo/releases/download/v0.4.3/FastVideo-0.4.3-Linux-x86_64.tar.gz) in your browser. Open a terminal in your downloads folder and run
+
+```bash
+tar -xzf FastVideo-0.4.3-Linux-x86_64.tar.gz && ./FastVideo-0.4.3-Linux-x86_64/install-linux.sh
+```
+
+The archive includes all three native packages. The [installer](packaging/install-linux.sh) picks the one for your distribution, verifies its checksum and asks for sudo to run the package manager. No compiler or GitHub command-line tools are needed. While this repository is private, sign in to GitHub in your browser to download the archive.
 
 ## What you can record
 
@@ -33,16 +43,6 @@ Choose a package from [Releases](https://github.com/Karl-Fisher/FastVideo/releas
 | Fedora | `sudo dnf install ./fastvideo-0.4.3-1.x86_64.rpm` |
 | AppImage | `chmod +x FastVideo-0.4.3-x86_64.AppImage && ./FastVideo-0.4.3-x86_64.AppImage` |
 
-### Quick install
-
-With GitHub CLI signed in to an account that can access this private repository, run the following command. The installer detects your distribution, checks the package against the release checksum and asks for sudo only for the package manager.
-
-```bash
-gh release download v0.4.3 -R Karl-Fisher/FastVideo -p install-linux.sh -O fastvideo-install-0.4.3.sh && bash fastvideo-install-0.4.3.sh
-```
-
-[Review the installer](packaging/install-linux.sh) · [SHA-256 checksums](https://github.com/Karl-Fisher/FastVideo/releases/download/v0.4.3/SHA256SUMS)
-
 ### Requirements
 
 These x86_64 builds target glibc 2.39+ and GTK 4.12+. The AppImage uses the host GTK, FFmpeg and audio stack. Install FFmpeg with AAC, PulseAudio input, x11grab and a compatible video encoder. For software H.264, check that `ffmpeg -encoders` lists `libx264`. Fedora's default FFmpeg build may lack this encoder.
@@ -60,9 +60,10 @@ System audio needs `pactl` and PulseAudio or PipeWire with PulseAudio support. A
 
 Install current stable Rust, pkg-config, GTK 4 development files and the runtime dependencies above.
 
-```sh
-cargo build --release --locked
-./target/release/fastvideo
+```bash
+git clone https://github.com/Karl-Fisher/FastVideo.git
+cd FastVideo
+./install.sh
 ```
 
-Run `./install.sh` for a per-user installation. To produce Linux packages, run `./packaging/build-linux.sh` with nFPM and appimagetool on PATH. Set `APPIMAGE_RUNTIME` to use a local x86_64 runtime.
+This installs FastVideo for the current user. Git needs access to the private repository. To produce Linux packages, run `./packaging/build-linux.sh` with nFPM and appimagetool on PATH. Set `APPIMAGE_RUNTIME` to use a local x86_64 runtime.

@@ -20,4 +20,12 @@ ln -s usr/bin/fastvideo "$app/AppRun"
 args=()
 if [[ -n ${APPIMAGE_RUNTIME:-} ]]; then args+=(--runtime-file "$APPIMAGE_RUNTIME"); fi
 ARCH=x86_64 "${APPIMAGETOOL:-appimagetool}" "${args[@]}" "$app" "$out/FastVideo-$VERSION-x86_64.AppImage"
-(cd "$out" && sha256sum ./*.deb ./*.rpm ./*.pkg.tar.zst ./*.AppImage >SHA256SUMS)
+install -m755 packaging/install-linux.sh "$out/"
+(
+    cd "$out"
+    files=(./*.deb ./*.rpm ./*.pkg.tar.zst)
+    sha256sum "${files[@]}" >SHA256SUMS
+    archive="FastVideo-$VERSION-Linux-x86_64"
+    tar -czf "$archive.tar.gz" --transform="s,^\./,$archive/," --owner=0 --group=0 ./install-linux.sh ./SHA256SUMS "${files[@]}"
+    sha256sum ./*.AppImage "./$archive.tar.gz" ./install-linux.sh >>SHA256SUMS
+)

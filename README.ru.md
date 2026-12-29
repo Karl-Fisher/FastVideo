@@ -2,12 +2,24 @@
 
 [English](README.md) · [Скачать сборки](https://github.com/Karl-Fisher/FastVideo/releases/tag/v0.4.3)
 
-## Быстрая установка
+## Быстрый старт
 
-Войдите в GitHub CLI через `gh auth login` под аккаунтом с доступом к репозиторию. Команда определит дистрибутив, сверит контрольную сумму пакета и запустит пакетный менеджер.
+[Скачайте архив для Linux](https://github.com/Karl-Fisher/FastVideo/releases/download/v0.4.3/FastVideo-0.4.3-Linux-x86_64.tar.gz) через браузер. Откройте терминал в папке загрузок и выполните команду
 
 ```bash
-gh release download v0.4.3 -R Karl-Fisher/FastVideo -p install-linux.sh -O fastvideo-install-0.4.3.sh && bash fastvideo-install-0.4.3.sh
+tar -xzf FastVideo-0.4.3-Linux-x86_64.tar.gz && ./FastVideo-0.4.3-Linux-x86_64/install-linux.sh
+```
+
+В архиве есть все три пакета. Установщик определит дистрибутив, проверит контрольную сумму пакета и запросит права администратора для установки. Пока проект закрыт, для скачивания нужен вход в GitHub через браузер.
+
+### Из исходников
+
+При наличии Rust, pkg-config и библиотек разработки GTK 4.12+ можно собрать приложение локально. Для доступа к закрытому репозиторию потребуется авторизация в Git.
+
+```bash
+git clone https://github.com/Karl-Fisher/FastVideo.git
+cd FastVideo
+./install.sh
 ```
 
 [Установка вручную и системные требования](README.md#install). При первом запуске интерфейс на английском. Для переключения на русский откройте шестерёнку и нажмите **RU**.
