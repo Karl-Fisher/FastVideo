@@ -1,0 +1,55 @@
+name: fastvideo
+arch: amd64
+version: "${VERSION}"
+release: "1"
+maintainer: FastVideo contributors
+description: Screen recorder for X11 and Wayland designed for low memory use and low system load, with instant replay and multitrack audio.
+license: LicenseRef-Proprietary
+section: video
+priority: optional
+contents:
+  - src: target/release/fastvideo
+    dst: /usr/bin/fastvideo
+    file_info:
+      mode: 0755
+  - src: assets/fastvideo.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/io.github.fastvideo.FastVideo.svg
+  - src: packaging/io.github.fastvideo.FastVideo.desktop
+    dst: /usr/share/applications/io.github.fastvideo.FastVideo.desktop
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.39)
+      - libgtk-4-1 (>= 4.12)
+      - ffmpeg
+      - pulseaudio-utils
+      - pipewire-bin
+      - python3-gi
+      - gir1.2-gstreamer-1.0
+      - gstreamer1.0-pipewire
+      - gstreamer1.0-plugins-base
+      - gstreamer1.0-plugins-good
+      - xdg-desktop-portal
+  rpm:
+    depends:
+      - glibc >= 2.39
+      - gtk4 >= 4.12
+      - /usr/bin/ffmpeg
+      - pulseaudio-utils
+      - pipewire-utils
+      - python3-gobject
+      - pipewire-gstreamer
+      - gstreamer1-plugins-base
+      - gstreamer1-plugins-good
+      - xdg-desktop-portal
+  archlinux:
+    depends:
+      - gtk4>=4.12
+      - ffmpeg
+      - libpulse
+      - pipewire
+      - python-gobject
+      - gst-plugin-pipewire
+      - gst-plugins-base
+      - gst-plugins-good
+      - xdg-desktop-portal

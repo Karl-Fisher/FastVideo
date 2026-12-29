@@ -1,0 +1,92 @@
+.fastvideo, .fastvideo headerbar {
+  background: #f3f4f9;
+  color: #24253a;
+  font-family: "Adwaita Sans", "Cantarell", sans-serif;
+  font-size: 14px;
+}
+.fastvideo headerbar { box-shadow: none; border: 0; padding: 3px 11px 1px 17px; min-height: 46px; }
+.fastvideo headerbar .title { font-size: 18px; font-weight: 800; letter-spacing: -0.5px; }
+.fastvideo headerbar button, .footer button { background: transparent; color: #474961; box-shadow: none; border: none; padding: 5px; min-width: 24px; min-height: 24px; border-radius: 9px; }
+.fastvideo headerbar button:hover, .footer button:hover { background: #e3e5ef; }
+.fastvideo .lang { font-weight: 700; font-size: 12px; }
+.body { padding: 3px 16px 8px; }
+.deck { background: #282843; border-radius: 18px; padding: 18px 0 20px; color: white; }
+.status { color: #c9cbe9; font-size: 13px; font-weight: 500; }
+.time { font-family: "IBM Plex Mono", monospace; font-size: 48px; font-weight: 500; font-feature-settings: "tnum"; letter-spacing: -1px; margin: 0 0 10px; }
+.fastvideo button.record { background: #fc6175; box-shadow: none; color: #260d1c; border-radius: 22px; border: none; min-height: 34px; min-width: 180px; padding: 5px 16px; }
+.fastvideo button.record:hover { background: #ff8291; }
+.fastvideo button.record.live { background: white; color: #bc193a; }
+.fastvideo button.record.live:hover { background: #ffe3e7; }
+.cta { font-weight: 750; font-size: 15px; }
+.panel { background: #fff; border: 1px solid #e3e4ee; border-radius: 15px; padding: 3px 15px; }
+.field { font-weight: 600; }
+.glyph { color: #5953bb; }
+.source { min-height: 43px; }
+.source + .source { border-top: 1px solid #eeeff5; }
+.fastvideo .source dropdown > button, .fastvideo .source menubutton > button { border: none; border-radius: 8px; color: #50516c; background: #f3f4f9; font-size: 13px; font-weight: 500; box-shadow: none; padding: 6px 10px; min-height: 22px; }
+.fastvideo .source dropdown > button:hover, .fastvideo .source menubutton > button:hover { background: #e8e9f4; }
+.fastvideo dropdown popover label { font-size: 13px; }
+.muted { color: #676982; font-size: 12px; }
+.replay { padding: 14px 15px; }
+.fastvideo switch { background: #c6c8d6; border: none; color: transparent; }
+.fastvideo switch slider { background: white; }
+.fastvideo switch:checked, .fastvideo progress { background: #5852c7; }
+.fastvideo trough, .fastvideo progress { margin: 0; padding: 0; min-width: 3px; min-height: 4px; border: none; border-radius: 2px; }
+.fastvideo trough { background: #eeeefa; }
+.fastvideo button.save { background: #eeedff; color: #473ead; box-shadow: none; border: none; border-radius: 9px; padding: 7px 12px; }
+.fastvideo button.save:hover { background: #dfdcfc; }
+.fastvideo button.save:disabled { background: #f4f4f9; color: #797b92; opacity: 1; }
+.key { font-size: 12px; font-weight: 600; }
+.footer { margin: -7px 2px -2px 6px; }
+.muted.error { color: #b52346; }
+.preview { background: #101117; color: #d3d5eb; }
+.prefs { padding: 5px; font-size: 13px; }
+.fastvideo .source button.flat { padding: 4px; min-width: 24px; min-height: 24px; color: #514bb1; }
+.fastvideo.dark, .fastvideo.dark headerbar { background: #171922; color: #f0f1fa; }
+.dark .deck { background: #2c2d4b; }
+.dark .panel { background: #222431; border-color: #343749; }
+.dark .source + .source { border-color: #323546; }
+.dark .muted { color: #b6b9ce; }
+.dark .muted.error { color: #ff8497; }
+.dark .glyph, .fastvideo.dark .source button.flat { color: #b5afff; }
+.fastvideo.dark .source dropdown > button, .fastvideo.dark .source menubutton > button { background: #323547; color: #e6e8fa; }
+.fastvideo.dark .source dropdown > button:hover, .fastvideo.dark .source menubutton > button:hover { background: #40445a; }
+.fastvideo.dark headerbar button, .dark .footer button { color: #d2d4e7; }
+.fastvideo.dark headerbar button:hover, .dark .footer button:hover { background: #323547; }
+.fastvideo.dark button.save { color: #dddafe; background: #413d75; }
+.fastvideo.dark button.save:hover { background: #554f96; }
+.fastvideo.dark button.save:disabled { color: #a4a8c0; background: #2c2f40; }
+.fastvideo.dark switch { background: #55596f; }
+.fastvideo.dark switch:checked, .fastvideo.dark progress { background: #9287ff; }
+.fastvideo.dark trough { background: #3a3b54; }
+.fastvideo.dark popover contents, .fastvideo.dark popover arrow, .fastvideo.dark popover listview { background: #282b3a; color: #f4f3fc; }
+.fastvideo.dark popover row:hover, .fastvideo.dark popover row:selected { background: #484669; color: #fff; }
+.fastvideo.dark .prefs button, .fastvideo.dark .prefs spinbutton { background: #393c52; color: #f4f3ff; border-color: #484b62; }
+.fastvideo.dark .prefs button:hover { background: #494c65; }
+.preview headerbar, .preview headerbar button { color: #e8e9f4; background: #222431; }
+.deck { padding: 0; border-radius: 15px; }
+.controls { padding: 10px 16px 13px 18px; }
+.time { font-size: 30px; letter-spacing: 0; margin: 0; }
+.status { font-size: 12px; }
+.fastvideo button.record { min-width: 154px; padding: 4px 14px; }
+.source { min-height: 46px; }
+.fastvideo .source button.flat:hover { background: alpha(#8e88ed, 0.18); }
+.fastvideo .preview { background: #0c0d13; }
+.editor-body {padding: 0 16px 16px;}
+.editor-title {font-weight: 750; font-size: 16px;}
+.editor .setting {min-height: 43px;}
+.editor .setting + .setting {border-top: 1px solid alpha(#9295b6,0.2);}
+.editor button {border-radius: 8px; padding: 5px 12px;}
+.editor spinbutton {min-height: 30px;}
+.editor spinbutton button {padding: 1px 5px;min-width: 22px;}
+.editor entry {min-height: 30px;}
+.editor.dark entry, .editor.dark dropdown > button, .editor.dark spinbutton, .editor.dark button:not(.flat) {color: #f2f2fc; background: #343749; border-color: #43475e; box-shadow: none;}
+.editor.dark button.flat {color:#b4b6d2;}
+.editor.dark spinbutton button, .editor.dark spinbutton text {color: #f2f2fc;}
+.editor.dark entry placeholder {color:#a7aac2;}
+.editor.dark button:hover {background:#474b65;}
+.editor button.primary, .editor.dark button.primary {background:#635ad9; color:white; border:0; font-weight:650;}
+.editor button.primary:hover, .editor.dark button.primary:hover {background:#756cf0;}
+.editor checkbutton { padding: 2px; }
+.editor.dark checkbutton check, .editor.dark checkbutton radio {background:#343748; border-color:#777b9c; color:white;}
+.editor checkbutton check:checked, .editor checkbutton radio:checked {background:#7169dc; border-color:#7169dc; color:white;}
